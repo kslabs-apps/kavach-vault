@@ -1,0 +1,5 @@
+{
+  "app": "ks-vault",
+  "targets": ["android-phone"],
+  "agents": ["android-phone-agent"]
+}

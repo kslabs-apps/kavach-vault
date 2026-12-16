@@ -1,0 +1,108 @@
+name: PR Check
+
+# Tier 1 verification of every pull request to `main` (D53): ks-suite-check for EVERY stack, then the
+# stack's host tests (Kotlin: unit tests + language files; Tauri and
+# Rust: language/web checks, cargo test, strict Clippy).
+#
+# REQUIRED CHECK: make the job `PR Check / gate` (and only that one) the required status check of
+# the `main` ruleset. There is deliberately NO `paths-ignore`: a skipped required workflow never
+# reports, so a docs-only PR would wait forever. A docs-only PR simply runs the checks too.
+#
+# KS Vault is Kotlin and phone-only: no Rust/macOS/Windows job exists here (copy of the suite template).
+#
+# Fork PRs: `pull_request` gives forks a read-only token and no secrets; nothing here uses a secret.
+# Gradle's cache is only written by PRs from this repository (a fork's run reads it only), and a PR's
+# cache is scoped to that PR, so it cannot reach main or a release.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      kind: ${{ steps.meta.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      # The same check, from the same place, as the release workflows run before they build
+      # (ks-utility's newest tag, which the app's pin must also be): a PR that passes here is not
+      # stopped by it at tag time. Every stack, Kotlin or Tauri or Rust.
+      - name: ks-suite-check
+        run: |
+          newest=$(git ls-remote --tags --refs https://github.com/kslabs-apps/ks-utility.git 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          [ -n "$newest" ] || { echo "::error::could not read ks-utility's tags"; exit 1; }
+          newest_commit=$(git ls-remote https://github.com/kslabs-apps/ks-utility.git "refs/tags/$newest^{}" | awk '{print $1}')
+          git clone -q --depth 1 --branch "$newest" -c advice.detachedHead=false https://github.com/kslabs-apps/ks-utility.git "$RUNNER_TEMP/ks-utility-newest"
+          node "$RUNNER_TEMP/ks-utility-newest/typescript/tools/suite-check.mjs" . --newest "$newest" --newest-commit "$newest_commit"
+      - name: Detect stack
+        id: meta
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            echo "kind=kotlin" >> "$GITHUB_OUTPUT"
+          elif [ -f "shared/src-tauri/Cargo.toml" ] || [ -f "src-tauri/Cargo.toml" ]; then
+            echo "kind=tauri" >> "$GITHUB_OUTPUT"
+          elif [ -f "Cargo.toml" ]; then
+            echo "kind=rust-native" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unknown stack" && exit 1
+          fi
+
+  kotlin-check:
+    needs: detect
+    if: needs.detect.outputs.kind == 'kotlin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          # A fork's run only reads the cache; this repository's own PRs also write their own, PR-scoped one.
+          cache-read-only: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      # The tasks of ks-utility-bump.yml's `test:` (it runs them daily on this runner) plus the manifest check that
+      # no network permission crept in (specs/constraints.md). A full `check` also runs lint on every variant:
+      # add it only once it is known to pass.
+      - name: Host tests, language files & no-network check
+        run: ./gradlew --no-daemon --console=plain :mobile:android:testDebugUnitTest :mobile:android:checkLanguageFiles :mobile:android:checkDebugNoNetwork
+
+  # The one job to mark as required: green when every job it needs passed or was skipped for the
+  # stack (kotlin-check on a Rust app, rust-check on a Kotlin app).
+  gate:
+    name: gate
+    needs: [detect, kotlin-check]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every needed job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) echo "::error::A required PR check failed or was cancelled."; exit 1 ;;
+          esac
