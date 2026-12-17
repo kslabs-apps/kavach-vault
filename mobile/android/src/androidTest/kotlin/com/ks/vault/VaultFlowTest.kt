@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,7 +14,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ks.utility.applock.LockoutStatus
 import com.ks.vault.auth.VaultSession
+import com.ks.vault.auth.VaultSession.BiometricSetup
+import com.ks.vault.auth.VaultSession.TryResult
+import com.ks.vault.crypto.SecretKind
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,5 +88,51 @@ class VaultFlowTest {
         waitForTag("search")
         rule.onNodeWithTag("search").performTextInput("4471")
         waitForText("Locker code")
+    }
+
+    private fun status() = runBlocking { app.session.lockout.status() }
+
+    @Test fun theSharedAppLockGuardsTheVault() {
+        val session = app.session
+        val biometricAsked = mutableListOf<String>()
+        fun enable(secret: String) = runBlocking { session.enableBiometric(secret.toCharArray()) { biometricAsked += secret; error("not reached") } }
+        runBlocking { assertTrue(session.setUp("vault-pass".toCharArray(), SecretKind.PASSWORD)) }
+        assertEquals(LockoutStatus.Open(5), status())
+        assertEquals(TryResult.WRONG, runBlocking { session.check("wrong-1".toCharArray()) })
+        assertEquals(LockoutStatus.Open(4), status())
+        assertEquals(BiometricSetup.WRONG, enable("wrong-2"))
+        assertEquals(LockoutStatus.Open(3), status())
+        assertEquals(TryResult.WRONG, runBlocking { session.changeSecret("wrong-3".toCharArray(), "new-pass".toCharArray(), SecretKind.PASSWORD) })
+        assertEquals(LockoutStatus.Open(2), status())
+        rule.runOnUiThread { session.lock() }
+        repeat(3) { assertEquals(TryResult.WRONG, runBlocking { session.unlock("wrong-4".toCharArray()) }) }
+        assertTrue(status() is LockoutStatus.Wait)
+
+        // During the wait nothing is checked, not even the right secret.
+        assertEquals(TryResult.REFUSED, runBlocking { session.unlock("vault-pass".toCharArray()) })
+        assertEquals(TryResult.REFUSED, runBlocking { session.check("vault-pass".toCharArray()) })
+        assertEquals(TryResult.REFUSED, runBlocking { session.changeSecret("vault-pass".toCharArray(), "new-pass".toCharArray(), SecretKind.PASSWORD) })
+        assertEquals(BiometricSetup.NOT_DONE, enable("vault-pass"))
+        assertEquals(emptyList<String>(), biometricAsked)
+        waitForTag("password")
+        rule.onNodeWithTag("password").assertIsNotEnabled()
+
+        // The wait ends by itself, and the right secret clears the count.
+        rule.waitUntil(60_000) { status() is LockoutStatus.Open }
+        assertEquals(TryResult.RIGHT, runBlocking { session.unlock("vault-pass".toCharArray()) })
+        assertEquals(LockoutStatus.Open(5), status())
+    }
+
+    @Test fun aChangedSecretOpensTheSameVault() {
+        val session = app.session
+        runBlocking {
+            session.setUp("vault-pass".toCharArray(), SecretKind.PASSWORD)
+            assertEquals(TryResult.RIGHT, session.changeSecret("vault-pass".toCharArray(), "14789".toCharArray(), SecretKind.PATTERN))
+        }
+        rule.runOnUiThread { session.lock() }
+        assertEquals(VaultSession.State.Locked(SecretKind.PATTERN), session.state.value)
+        assertEquals(TryResult.WRONG, runBlocking { session.unlock("vault-pass".toCharArray()) })
+        assertEquals(TryResult.RIGHT, runBlocking { session.unlock("14789".toCharArray()) })
+        assertTrue(session.state.value is VaultSession.State.Unlocked)
     }
 }

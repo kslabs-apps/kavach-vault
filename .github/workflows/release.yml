@@ -1,65 +1,57 @@
 name: Release
 
 # The release workflow is shared by every KS-Suite Kotlin app and lives in ks-utility
-# (https://github.com/kslabs-apps/ks-utility/blob/main/specs/release-workflow.md).
-# This file only names KS Vault's platform: the Android phone app (no Google TV build).
+# (specs/release-workflow.md there). This file only names KS Vault's platform: the Android phone app
+# (no Google TV build).
 #
 #   Tag push android-vX.Y.Z       KS Vault's releases: builds and verifies the signed APK and AAB,
 #                                 then publishes the GitHub Release (a platform release, not marked
 #                                 latest; suite rule "Platform tags" in KS-Suite specs/versioning-signing.md).
 #   Tag push vX.Y.Z               Also accepted (a plain tag releases every platform; here the same one).
-#   Manual run (rehearsal)        Builds and checks everything for the version given; never publishes.
+#   Manual run (rehearsal / DEV)  Builds and checks everything for the version given; never publishes.
 
 on:
   push:
-    tags: ["android-v*.*.*", "v*.*.*"]
+    tags: ["v*.*.*", "*-v*.*.*"]
   workflow_dispatch:
     inputs:
       version:
         description: "Version to rehearse, X.Y.Z. Builds everything, releases nothing."
         required: true
         type: string
+      platform:
+        description: "Platform to rehearse: all or android."
+        required: false
+        default: "all"
+        type: string
+      production-commit:
+        description: "Production rehearsal: full commit SHA on main (empty: DEV build)."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: release-${{ github.ref }}-${{ inputs.platform || 'all' }}-${{ inputs.production-commit && 'rehearsal' || 'dev' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !inputs.production-commit }}
 
 jobs:
   release:
-    uses: kslabs-apps/ks-utility/.github/workflows/kotlin-app-release.yml@main
+    # Shared release workflow, called at ks-utility's @release (always its newest tag).
+    uses: kslabs-apps/ks-utility/.github/workflows/kotlin-app-release.yml@release
     permissions:
       contents: write
       id-token: write
       attestations: write
     with:
       version: ${{ inputs.version }}
+      platform: ${{ inputs.platform || 'all' }}
+      production-commit: ${{ inputs.production-commit }}
       app-name: ks-vault
       display-name: KS Vault
       android-module: ":mobile:android"   # phone only: no tv-module, no desktop
       play-build-type: "play"             # the AAB is the Google Play build (no GitHub update link)
       node: true                          # the ks-utility language tool runs before each build
     secrets: inherit
-
-  # After a tag release: tell kumasumit/ks-suite's pages.yml (repository_dispatch app-released) to refresh the
-  # app list. Needs the secret KS_APPS_DISPATCH_TOKEN (write access to kumasumit/ks-suite); only warns without it.
-  notify-site:
-    needs: release
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Trigger KS-Suite GitHub Pages refresh
-        env:
-          GH_TOKEN: ${{ secrets.KS_APPS_DISPATCH_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::KS_APPS_DISPATCH_TOKEN is missing; the app list on the site refreshes at its next scheduled run (every 4 hours)."
-            exit 0
-          fi
-          gh api repos/kslabs-apps/kslabs-apps.github.io/dispatches -f event_type=app-released \
-            -f "client_payload[repo]=${GITHUB_REPOSITORY}" -f "client_payload[tag]=${GITHUB_REF_NAME}" \
-            || echo "::warning::Could not notify kumasumit/ks-suite; the site refreshes at its next scheduled run."

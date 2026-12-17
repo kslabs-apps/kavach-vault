@@ -26,6 +26,7 @@
   "lock.dot": "Dot {n}",
   "lock.dotChosen": "Dot {n}, number {place} in the pattern",
   "lock.patternClear": "Clear",
+  "lock.notSaved": "The phone could not save what the lock needs. Free up some storage, then try again.",
   "setup.title": "Set up KS Vault",
   "setup.intro": "Choose a password or a pattern. There is no way to recover it: if you forget it, everything in the vault is lost.",
   "unlock.title": "KS Vault is locked",
@@ -36,6 +37,7 @@
   },
   "unlock.wrongLast": "Wrong. The next wrong try means a longer wait.",
   "unlock.wait": "Too many wrong tries. Try again in {time}.",
+  "unlock.waitOver": "You can try again now. The next wrong try means a longer wait.",
   "unlock.unreadable": "The vault cannot be opened on this phone any more. Its key in the phone's secure storage is gone.",
   "unlock.forgot": "Forgot it?",
   "bio.setting": "Unlock with fingerprint or face",
@@ -44,6 +46,7 @@
   "bio.enableTitle": "Turn on fingerprint or face unlock",
   "bio.enableIntro": "Enter your password or pattern, then touch the sensor or look at the phone once.",
   "bio.enablePrompt": "Confirm with your fingerprint or face",
+  "bio.failed": "It could not be turned on. Try again.",
   "bio.promptTitle": "Unlock KS Vault",
   "bio.usePassword": "Use password",
   "bio.usePattern": "Use pattern",
@@ -170,6 +173,5 @@
   "settings.about": "About",
   "settings.aboutText": "Everything is encrypted on this phone and nothing is ever sent anywhere: the app has no internet access and is left out of cloud backups. It cannot protect against a phone that is rooted or infected, someone who watches you unlock it, or someone who knows your password or pattern.",
   "change.current": "Enter your current password or pattern",
-  "change.wrong": "That is not it. Try again.",
   "change.new": "Choose the new one"
 }

@@ -92,6 +92,7 @@ ksp {
 
 dependencies {
     implementation(libs.ks.utility)
+    implementation(libs.ks.utility.applock) // the lock; brings AndroidX Biometric
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
@@ -106,13 +107,13 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.androidx.sqlite)
     implementation(libs.sqlcipher.android)
-    implementation(libs.androidx.biometric)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
 
     testImplementation(libs.junit)
 
+    androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.compose.ui.test.junit4)

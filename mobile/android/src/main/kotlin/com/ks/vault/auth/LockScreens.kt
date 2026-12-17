@@ -30,9 +30,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,18 +40,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ks.utility.applock.BiometricResult
+import com.ks.utility.applock.PatternPad
+import com.ks.utility.applock.PatternPadLabels
+import com.ks.utility.applock.Secrets
+import com.ks.utility.applock.askBiometric
+import com.ks.utility.applock.findFragmentActivity
+import com.ks.utility.applock.wipe
 import com.ks.vault.R
 import com.ks.vault.crypto.SecretKind
-import com.ks.vault.ui.PatternPad
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -64,7 +69,6 @@ fun SecretEntry(
     buttonText: String,
     enabled: Boolean,
     onSubmit: (CharArray) -> Unit,
-    onPattern: ((List<Int>) -> Unit)? = null,
 ) {
     when (kind) {
         SecretKind.PASSWORD -> {
@@ -96,13 +100,20 @@ fun SecretEntry(
                 Text(buttonText)
             }
         }
-        SecretKind.PATTERN -> PatternPad(
-            description = stringResource(R.string.lock_pattern_pad),
-            enabled = enabled,
-            onDone = { dots ->
-                if (onPattern != null) onPattern(dots) else onSubmit(Secrets.patternChars(dots))
-            },
-        )
+        SecretKind.PATTERN -> {
+            val res = LocalResources.current
+            PatternPad(
+                onDone = onSubmit,
+                labels = PatternPadLabels(
+                    pad = stringResource(R.string.lock_pattern_pad),
+                    dot = { res.getString(R.string.lock_dot, it.toString()) },
+                    dotChosen = { dot, place -> res.getString(R.string.lock_dot_chosen, dot.toString(), place.toString()) },
+                    clear = stringResource(R.string.lock_pattern_clear),
+                    done = stringResource(R.string.common_done),
+                ),
+                enabled = enabled,
+            )
+        }
     }
 }
 
@@ -135,14 +146,16 @@ private fun LockLayout(title: String, message: String?, content: @Composable () 
 
 /**
  * Choosing a new secret: its kind, then entering it twice. Used for the first setup and for
- * changing the secret. [onChosen] gets the secret (the caller wipes it).
+ * changing the secret. [onChosen] gets the secret (the caller wipes it). [intro] is shown until there is
+ * something to say about the entry.
  */
 @Composable
 fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharArray, SecretKind) -> Unit, extra: @Composable () -> Unit = {}) {
     var kind by remember { mutableStateOf(SecretKind.PASSWORD) }
     var first by remember { mutableStateOf<CharArray?>(null) }
-    var message by remember { mutableStateOf<String?>(intro) }
-    val tooShortPassword = stringResource(R.string.lock_password_too_short, Secrets.MIN_PASSWORD.toString())
+    var message by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) { onDispose { first?.wipe() } }
+    val tooShortPassword = stringResource(R.string.lock_password_too_short, Passwords.MIN_LENGTH.toString())
     val tooShortPattern = stringResource(R.string.lock_pattern_too_short, Secrets.MIN_PATTERN_DOTS.toString())
     val again = stringResource(R.string.lock_enter_again)
     val mismatch = stringResource(R.string.lock_mismatch)
@@ -154,18 +167,19 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
             message = again
         } else {
             val same = f.contentEquals(secret)
-            f.fill('\u0000')
+            f.wipe()
             first = null
             if (same) {
+                message = null
                 onChosen(secret, kind)
             } else {
-                secret.fill('\u0000')
+                secret.wipe()
                 message = mismatch
             }
         }
     }
 
-    LockLayout(title, if (busy) stringResource(R.string.lock_working) else message) {
+    LockLayout(title, if (busy) stringResource(R.string.lock_working) else message ?: intro) {
         if (busy) {
             CircularProgressIndicator()
         } else {
@@ -173,13 +187,13 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = kind == SecretKind.PASSWORD,
-                onClick = { kind = SecretKind.PASSWORD; message = intro },
+                onClick = { kind = SecretKind.PASSWORD; message = null },
                 enabled = first == null,
                 label = { Text(stringResource(R.string.lock_kind_password)) },
             )
             FilterChip(
                 selected = kind == SecretKind.PATTERN,
-                onClick = { kind = SecretKind.PATTERN; message = intro },
+                onClick = { kind = SecretKind.PATTERN; message = null },
                 enabled = first == null,
                 label = { Text(stringResource(R.string.lock_kind_pattern)) },
                 modifier = Modifier.testTag("kindPattern"),
@@ -191,16 +205,13 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
             buttonText = stringResource(if (first == null) R.string.common_next else R.string.common_done),
             enabled = true,
             onSubmit = { secret ->
-                if (first == null && !Secrets.passwordLongEnough(secret)) {
-                    secret.fill('\u0000')
-                    message = tooShortPassword
+                val longEnough = if (kind == SecretKind.PASSWORD) Passwords.longEnough(secret) else Secrets.isPattern(secret)
+                if (first == null && !longEnough) {
+                    secret.wipe()
+                    message = if (kind == SecretKind.PASSWORD) tooShortPassword else tooShortPattern
                 } else {
                     accept(secret)
                 }
-            },
-            onPattern = { dots ->
-                if (first == null && !Secrets.patternLongEnough(dots)) message = tooShortPattern
-                else accept(Secrets.patternChars(dots))
             },
         )
         extra()
@@ -213,13 +224,17 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
 fun SetupScreen(session: VaultSession) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     ChooseSecret(
         title = stringResource(R.string.setup_title),
-        intro = stringResource(R.string.setup_intro),
+        intro = stringResource(if (failed) R.string.lock_not_saved else R.string.setup_intro),
         busy = busy,
         onChosen = { secret, kind ->
             busy = true
-            scope.launch { session.setUp(secret, kind) }
+            scope.launch {
+                failed = !session.setUp(secret, kind)
+                busy = false
+            }
         },
     )
 }
@@ -228,78 +243,41 @@ fun SetupScreen(session: VaultSession) {
 fun UnlockScreen(session: VaultSession, kind: SecretKind) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var waitUntil by remember { mutableLongStateOf(System.currentTimeMillis() + session.lockout.waitMillis()) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var wrongTries by remember { mutableStateOf(0) }
+    val notice = rememberLockNotice(session)
     var unreadable by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
-
-    LaunchedEffect(waitUntil) {
-        while (System.currentTimeMillis() < waitUntil) {
-            now = System.currentTimeMillis()
-            delay(500)
-        }
-        now = System.currentTimeMillis()
-    }
-
-    val waiting = now < waitUntil
-    val message = when {
-        unreadable -> stringResource(R.string.unlock_unreadable)
-        waiting -> stringResource(R.string.unlock_wait, formatWait(waitUntil - now))
-        wrongTries > 0 -> {
-            val left = (Lockout.FREE_TRIES - session.lockout.failures).coerceAtLeast(0)
-            if (left > 0) pluralStringResource(R.plurals.unlock_wrong, left, left.toString())
-            else stringResource(R.string.unlock_wrong_last)
-        }
-        else -> null
-    }
 
     val context = LocalContext.current
     val bioTitle = stringResource(R.string.bio_prompt_title)
     val bioNegative = stringResource(if (kind == SecretKind.PATTERN) R.string.bio_use_pattern else R.string.bio_use_password)
-    var bioOffered by remember { mutableStateOf(session.biometricAllowedNow()) }
-    fun promptBiometric() {
+    var bioOffered by remember { mutableStateOf(false) }
+    suspend fun promptBiometric() {
         val activity = context.findFragmentActivity() ?: return
-        val cipher = session.biometricUnlockCipher()
-        if (cipher == null) {
-            bioOffered = false
-            return
+        session.unlockWithBiometric { cipher ->
+            askBiometric(activity, bioTitle, bioNegative, cipher, session.lockout).also { if (it is BiometricResult.Confirmed) busy = true }
         }
-        showBiometricPrompt(activity, bioTitle, bioNegative, cipher, onSuccess = { c ->
-            busy = true
-            scope.launch {
-                if (!session.unlockWithBiometric(c)) bioOffered = false
-                busy = false
-            }
-        }, onEnd = {})
+        bioOffered = session.biometricOffered()
+        busy = false
     }
+    // The button comes and goes with the waits.
+    LaunchedEffect(notice.canTry) { bioOffered = session.biometricOffered() }
     // Offer the fingerprint or face once, as soon as the lock screen shows.
-    LaunchedEffect(Unit) { if (bioOffered) promptBiometric() }
+    LaunchedEffect(Unit) { if (session.biometricOffered()) promptBiometric() }
 
-    LockLayout(stringResource(R.string.unlock_title), message) {
+    LockLayout(stringResource(R.string.unlock_title), if (unreadable) stringResource(R.string.unlock_unreadable) else notice.text()) {
         if (busy) {
             CircularProgressIndicator()
         } else if (!unreadable) {
             SecretEntry(
                 kind = kind,
                 buttonText = stringResource(R.string.unlock_button),
-                enabled = !waiting,
+                enabled = notice.canTry,
                 onSubmit = { secret ->
                     busy = true
                     scope.launch {
-                        when (val r = session.unlock(secret)) {
-                            VaultSession.UnlockResult.Ok -> Unit
-                            is VaultSession.UnlockResult.Wrong -> {
-                                wrongTries++
-                                waitUntil = System.currentTimeMillis() + r.waitMillis
-                                now = System.currentTimeMillis()
-                            }
-                            is VaultSession.UnlockResult.Wait -> {
-                                waitUntil = System.currentTimeMillis() + r.waitMillis
-                                now = System.currentTimeMillis()
-                            }
-                            VaultSession.UnlockResult.Unreadable -> unreadable = true
-                        }
+                        val result = session.unlock(secret)
+                        if (result == VaultSession.TryResult.FAILED) unreadable = true
+                        notice.tried(wrong = result == VaultSession.TryResult.WRONG)
                         busy = false
                     }
                 },
@@ -307,7 +285,7 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
         }
         if (bioOffered && !busy && !unreadable) {
             Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = { promptBiometric() }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { scope.launch { promptBiometric() } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.bio_unlock_button))
             }
         }
@@ -333,10 +311,4 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
             },
         )
     }
-}
-
-/** "4:59" style minutes and seconds (Latin digits). */
-fun formatWait(millis: Long): String {
-    val s = (millis + 999) / 1000
-    return "%d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
 }

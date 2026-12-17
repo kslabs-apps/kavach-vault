@@ -48,8 +48,8 @@ adb shell monkey -p com.ks.vault -c android.intent.category.LAUNCHER 1   # open 
 ```
 
 ## Releases
-- Build, test, release, without waiting (owner, 2026-11-26): every feature or fix is built, tested on the phone emulator, committed and pushed to `dev`, and released with the next tag. No approval is asked before a tag, and the owner's hand checks on a real phone come later and never block a release. Never commit or release while a test fails.
-- A release: fast-forward `main` to `dev`, push it, then push an annotated `android-vX.Y.Z` tag on `main` (a feature raises MINOR, a fix raises PATCH). The release workflow publishes it ([release cycle](https://github.com/kumasumit/ks-suite/blob/dev/specs/release-cycle.md)).
+- Trunk `main`: work reaches `main` through pull requests, checked by `.github/workflows/ci.yml` (suite checks, unit tests, language files and the no-network check; it also runs on a push to `main` and by hand; there is no macOS job). Never commit or release while a test fails.
+- A release: an annotated `android-vX.Y.Z` tag on `main` (a feature raises MINOR, a fix raises PATCH), and only with the owner's approval for this app. `release.yml` calls ks-utility's shared release workflow at `@release`, which builds, verifies and publishes it ([release cycle](https://github.com/kumasumit/ks-suite/blob/dev/specs/release-cycle.md)).
 
 ## Platform folders
 - Every KS-Suite app repo has the same top-level platform folders: `tv/google-tv/`, `desktop/mac/`, `desktop/windows/`, `mobile/android/` and `mobile/ios/`. All five exist in every app repo, whether or not the app supports that platform yet.
@@ -62,8 +62,8 @@ adb shell monkey -p com.ks.vault -c android.intent.category.LAUNCHER 1   # open 
 - Generic utility code shared across the KS-Suite apps lives in the `ks-utility` repository. It is a dependency of this app: a git submodule at `ks-utility/`, pinned to a commit. After cloning, run `git submodule update --init`.
 - Before writing a generic helper (one that knows nothing about this app), look in `ks-utility/kotlin` and use it from there. If it is missing and another app would need it too, add it in the `ks-utility` repository, not here. Application-specific logic stays in this repo.
 - Never edit files under `ks-utility/` from this repo. Change them in the `ks-utility` repository, then move the pin: `git -C ks-utility fetch && git -C ks-utility checkout <commit>`, and commit the changed `ks-utility` entry.
-- Gradle wiring: `includeBuild("ks-utility/kotlin")` in `settings.gradle.kts`, `ks-utility = { module = "com.ks:utility" }` in `gradle/libs.versions.toml`, and `implementation(libs.ks.utility)` in `mobile/android`. It is a plain Kotlin/JVM library with no Android SDK. The English and Hindi text is in `mobile/android/src/main/lang/`; the ks-utility tool turns it into string resources before each build (needs Node 23.6+).
-- `ks-utility` has no network code and no third-party dependencies, so it keeps the security constraints above. Check that again whenever the pin moves.
+- Gradle wiring: `includeBuild("ks-utility/kotlin")` in `settings.gradle.kts`, `ks-utility = { module = "com.ks:utility" }` in `gradle/libs.versions.toml`, and `implementation(libs.ks.utility)` in `mobile/android`. It is a plain Kotlin/JVM library with no Android SDK. The lock is a second build of the same submodule, `includeBuild("ks-utility/kotlin/utility-applock-android")` and `libs.ks.utility.applock` (`ks-utility/specs/applock-android.md`). The English and Hindi text is in `mobile/android/src/main/lang/`; the ks-utility tool turns it into string resources before each build (needs Node 23.6+).
+- `ks-utility` has no network code, and its only third-party dependencies are the app lock's AndroidX ones, so it keeps the security constraints above. Check that again whenever the pin moves.
 - CI checks out with `submodules: true` (`.github/workflows/release.yml`).
 
 ## Working efficiently (keep token use low)

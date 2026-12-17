@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -25,12 +27,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ks.utility.applock.askBiometric
+import com.ks.utility.applock.findFragmentActivity
+import com.ks.utility.applock.strongBiometricReady
+import com.ks.utility.applock.wipe
 import com.ks.vault.R
 import com.ks.vault.auth.SecretEntry
 import com.ks.vault.auth.VaultSession
-import com.ks.vault.auth.findFragmentActivity
-import com.ks.vault.auth.showBiometricPrompt
-import com.ks.vault.auth.strongBiometricReady
+import com.ks.vault.auth.VaultSession.BiometricSetup
+import com.ks.vault.auth.rememberLockNotice
 import com.ks.vault.crypto.SecretKind
 import com.ks.vault.ui.Navigator
 import com.ks.vault.ui.Route
@@ -72,42 +77,39 @@ fun EnableBiometricScreen(session: VaultSession, nav: Navigator, kind: SecretKin
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var wrong by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val notice = rememberLockNotice(session)
     val title = stringResource(R.string.bio_enable_prompt)
     val cancel = stringResource(R.string.common_cancel)
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().padding(24.dp)) {
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
             Text(stringResource(R.string.bio_enable_title), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.bio_enable_intro), style = MaterialTheme.typography.bodyMedium)
-            if (wrong) Text(stringResource(R.string.change_wrong), color = MaterialTheme.colorScheme.error)
+            val message = if (failed) stringResource(R.string.bio_failed) else notice.text()
+            if (message != null) Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("lockMessage"))
             Spacer(Modifier.height(16.dp))
             SecretEntry(
                 kind = kind,
                 buttonText = stringResource(R.string.common_next),
-                enabled = !busy,
+                enabled = !busy && notice.canTry,
                 onSubmit = { secret ->
+                    val activity = context.findFragmentActivity() ?: return@SecretEntry secret.wipe()
                     busy = true
                     scope.launch {
-                        val cipher = session.prepareEnableBiometric(secret)
-                        val activity = context.findFragmentActivity()
-                        if (cipher == null || activity == null) {
-                            wrong = cipher == null
-                            busy = false
+                        val result = session.enableBiometric(secret) { cipher -> askBiometric(activity, title, cancel, cipher, session.lockout) }
+                        if (result == BiometricSetup.ON) {
+                            nav.back()
                             return@launch
                         }
-                        showBiometricPrompt(activity, title, cancel, cipher, onSuccess = { c ->
-                            session.finishEnableBiometric(c)
-                            nav.back()
-                        }, onEnd = {
-                            session.cancelEnableBiometric()
-                            busy = false
-                        })
+                        failed = result == BiometricSetup.FAILED
+                        notice.tried(wrong = result == BiometricSetup.WRONG)
+                        busy = false
                     }
                 },
             )
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { session.cancelEnableBiometric(); nav.back() }) { Text(cancel) }
+            TextButton(onClick = { nav.back() }) { Text(cancel) }
         }
     }
 }
