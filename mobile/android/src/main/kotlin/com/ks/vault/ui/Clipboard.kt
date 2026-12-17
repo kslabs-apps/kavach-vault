@@ -22,7 +22,7 @@ object Clipboard {
 
     fun copySensitive(context: Context, text: String) {
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-        val clip = ClipData.newPlainText("KS Vault", text)
+        val clip = ClipData.newPlainText("Kavach Vault", text)
         clip.description.extras = PersistableBundle().apply {
             putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
         }

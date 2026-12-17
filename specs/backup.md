@@ -1,7 +1,7 @@
 ---
 type: Specification
 title: Backup file
-description: The encrypted backup file KS Vault writes and restores, its format, and how restoring keeps the vault safe from a wrong password or a damaged file.
+description: The encrypted backup file Kavach Vault writes and restores, its format, and how restoring keeps the vault safe from a wrong password or a damaged file.
 tags: [backup, restore, encryption, format]
 ---
 

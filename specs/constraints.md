@@ -1,7 +1,7 @@
 ---
 type: Policy
 title: Constraints
-description: The security constraints every change to KS Vault must keep.
+description: The security constraints every change to Kavach Vault must keep.
 tags: [constraints, policy]
 status: draft
 ---

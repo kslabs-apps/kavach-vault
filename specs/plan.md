@@ -1,14 +1,14 @@
 ---
 type: Plan
 title: Build plan
-description: What KS Vault does, how it keeps data safe, the libraries it uses and the stages it is built in, starting with a minimal first version.
+description: What Kavach Vault does, how it keeps data safe, the libraries it uses and the stages it is built in, starting with a minimal first version.
 tags: [plan, roadmap, security, features, libraries]
 status: approved
 ---
 
 # Build plan
 
-KS Vault is an Android phone app that keeps notes, ID cards and tickets on the phone, encrypted, behind a pattern or password. It never uses the network. Every rule in [Constraints](constraints.md) holds for every stage.
+Kavach Vault is an Android phone app that keeps notes, ID cards and tickets on the phone, encrypted, behind a pattern or password. It never uses the network. Every rule in [Constraints](constraints.md) holds for every stage.
 
 ## Features
 
@@ -75,7 +75,7 @@ Nothing in the key file, the database or the attachments changes, so there is no
 
 ## Inbound sharing and outbound sharing
 
-- **Inbound** (stage 2): KS Vault appears in the share sheet for images and PDFs ("Save to KS Vault"). It asks for the unlock first, then creates a ticket or ID with the file attached.
+- **Inbound** (stage 2): Kavach Vault appears in the share sheet for images and PDFs ("Save to Kavach Vault"). It asks for the unlock first, then creates a ticket or ID with the file attached.
 - **Outbound:** sharing an attachment or exporting an item to another app asks for confirmation first ("This will leave the vault unencrypted"). Stage 3.
 
 ## English and Hindi
@@ -124,7 +124,7 @@ Not used: no Argon2 library (PBKDF2 is built into Android; the Keystore layer al
 5. Settings: lock, auto-lock time, language, App updates.
 6. Tests: crypto and lockout unit tests; device tests for the Keystore, setup and unlock, and an item round trip; the merged-manifest check. Checked by hand on the phone emulator.
 
-**Stage 2:** backup to an encrypted file and restore; biometric unlock; camera inside the app; "Save to KS Vault" from the share sheet.
+**Stage 2:** backup to an encrypted file and restore; biometric unlock; camera inside the app; "Save to Kavach Vault" from the share sheet.
 
 **Stage 3:** sharing out with confirmation; an expiry reminder for ID cards (a local notification, no network); a home-screen shortcut to unlock straight into search.
 
@@ -158,4 +158,4 @@ The plan was approved with these choices:
 1. **Key derivation:** PBKDF2-HMAC-SHA256 with 600,000 rounds (built in, no library), not Argon2id: the Keystore layer keeps guessing on the phone.
 2. **First version:** stage 1 as above; backup to a file comes in stage 2.
 3. **Minimums:** a pattern of at least 4 dots, a password of at least 6 characters.
-4. **Debug build:** the same package `com.ks.vault`, so a debug build replaces an installed release.
+4. **Debug build:** the same package `com.ks.vault`, so a debug build replaces an installed release. Changed on 2026-12-17 to the DEV app `com.ks.vault.dev` ([Overview](overview.md#dev-build)).

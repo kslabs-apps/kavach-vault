@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The DEV icon: the same shield on amber, so it is not taken for the released app. -->
+    <color name="icon_background">#B45309</color>
+</resources>

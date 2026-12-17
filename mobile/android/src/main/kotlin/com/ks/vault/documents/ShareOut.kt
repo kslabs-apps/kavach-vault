@@ -13,6 +13,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.provider.OpenableColumns
+import com.ks.vault.BuildConfig
 import com.ks.vault.VaultApp
 import com.ks.vault.auth.VaultSession
 import com.ks.vault.crypto.Aead
@@ -42,7 +43,8 @@ object ShareTokens {
 
     fun clear() = tokens.clear()
 
-    const val AUTHORITY = "com.ks.vault.share"
+    /** `com.ks.vault.share`; a DEV build has its own, so both can be installed. */
+    const val AUTHORITY = BuildConfig.APPLICATION_ID + ".share"
 }
 
 class VaultShareProvider : ContentProvider() {

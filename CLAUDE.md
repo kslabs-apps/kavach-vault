@@ -15,7 +15,7 @@ Private, fully offline vault and notekeeper for notes, government IDs, and ticke
 
 ## Stack
 - Kotlin, Jetpack Compose, Room + SQLCipher, Android Keystore, BiometricPrompt (optional unlock)
-- Package: `com.ks.vault`. Features: `auth/`, `crypto/`, `notes/`, `documents/`
+- Package: `com.ks.vault`; every debug build, and any build with `-PksVariant=dev`, is the DEV app `com.ks.vault.dev`, which installs next to it. Features: `auth/`, `crypto/`, `notes/`, `documents/`
 - minSdk 26 · targetSdk latest stable
 
 ## Security constraints (non-negotiable)
@@ -44,7 +44,7 @@ Emulators (from the KS-Suite workspace; suite spec `specs/testing.md`): `../scri
 ```bash
 export ANDROID_SERIAL=$(../scripts/emulators.sh serial phone)   # always set it: without it installDebug installs on every running emulator
 ./gradlew installDebug connectedDebugAndroidTest
-adb shell monkey -p com.ks.vault -c android.intent.category.LAUNCHER 1   # open it (the debug build uses the same package)
+adb shell monkey -p com.ks.vault.dev -c android.intent.category.LAUNCHER 1   # open it (a debug build is the DEV app)
 ```
 
 ## Releases

@@ -2,7 +2,7 @@ name: CI
 
 # Checks every push to main, every pull request, and a manual run (Actions > CI > Run workflow):
 #   linux  suite and language checks, unit tests and the no-network check of the merged manifest
-# KS Vault is an Android phone app: no macOS or Windows job exists here, so a push or pull request
+# Kavach Vault is an Android phone app: no macOS or Windows job exists here, so a push or pull request
 # never waits for one. Runner images use explicit named versions (never -latest) and actions are
 # pinned by full SHA. Same pattern as ks-zipextractor.
 

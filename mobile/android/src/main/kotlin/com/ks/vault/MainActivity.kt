@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         receiveShare(intent)
     }
 
-    /** "Save to KS Vault" from another app: keep the files' addresses until the vault is unlocked. */
+    /** "Save to Kavach Vault" from another app: keep the files' addresses until the vault is unlocked. */
     private fun receiveShare(intent: Intent?) {
         val uris = when (intent?.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))

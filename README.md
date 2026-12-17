@@ -1,6 +1,6 @@
-# KS Vault
+# Kavach Vault
 
-> Part of the [KS Labs](https://github.com/kslabs-apps).
+> Part of the [KS Labs](https://github.com/kslabs-apps). It was named KS Vault up to version 1.4.6.
 
 A private, fully offline vault and notekeeper protected by pattern/password authentication. Stores notes, government IDs, and tickets encrypted on-device with no network access.
 

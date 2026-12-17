@@ -143,7 +143,7 @@ fun SettingsScreen(session: VaultSession, settings: VaultSettings, nav: Navigato
             Text(stringResource(R.string.settings_update_offline), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = {
-                // The browser opens the page; KS Vault itself sends nothing.
+                // The browser opens the page; Kavach Vault itself sends nothing.
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO.latestReleasePageUrl)))
                 } catch (_: ActivityNotFoundException) {
