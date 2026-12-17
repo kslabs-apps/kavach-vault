@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- KS Vault's shield with the check cut out (even-odd), for the status bar: Android draws small
+<!-- Kavach Vault's shield with the check cut out (even-odd), for the status bar: Android draws small
      notification icons as one-colour silhouettes, so the check must be a hole, not a colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

@@ -1,3 +1,8 @@
+# 2026-12-17
+
+* **Update**: [Overview](overview.md#names): the app is now called Kavach Vault (कवच वॉल्ट in Hindi); ids, data and file names stay. `CHANGELOG.md` added. Entries below use the earlier name, KS Vault.
+* **Update**: [Overview](overview.md#dev-build): test builds are a separate app, `com.ks.vault.dev`, and can no longer replace the released one.
+
 # 2026-12-16
 
 * **Update**: Dependency, tests only: `androidx.test.espresso:espresso-core` 3.7.0 (Apache-2.0), because the Espresso 3.5 that Compose's test library brings fails on Android 17; it adds nothing to the app.

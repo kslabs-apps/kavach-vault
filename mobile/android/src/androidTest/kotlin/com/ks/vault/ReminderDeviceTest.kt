@@ -45,7 +45,7 @@ class ReminderDeviceTest {
         }
         assertEquals("before=$before after=$after enabled=$enabled", 1, shown.size)
         val text = shown[0].notification.extras.getCharSequence("android.text").toString()
-        assertTrue(text.contains("KS Vault"))
+        assertTrue(text.contains("Kavach Vault"))
         // The due time is used up; the one tomorrow stays.
         assertEquals(1, prefs.getString("times", "")!!.split(',').size)
 

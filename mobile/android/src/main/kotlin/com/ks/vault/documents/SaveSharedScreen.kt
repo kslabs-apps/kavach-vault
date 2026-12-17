@@ -47,7 +47,7 @@ import com.ks.vault.ui.Route
 import com.ks.vault.ui.label
 import kotlinx.coroutines.launch
 
-/** "Save to KS Vault": the shared photos and PDFs become a new ticket, ID card or note. */
+/** "Save to Kavach Vault": the shared photos and PDFs become a new ticket, ID card or note. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SaveSharedScreen(vault: VaultRepository, nav: Navigator, session: VaultSession) {

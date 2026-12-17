@@ -1,7 +1,7 @@
 ---
 type: Plan
 title: Per-platform optimization plan
-description: How KS Vault's one build, the Android phone app, is made the best it can be on Android, following the suite rule that each platform build is optimized for its own OS.
+description: How Kavach Vault's one build, the Android phone app, is made the best it can be on Android, following the suite rule that each platform build is optimized for its own OS.
 tags: [plan, platforms, android, security, performance, accessibility]
 status: approved
 ---
@@ -10,7 +10,7 @@ status: approved
 
 **Status: approved by the owner on 2026-11-25:** all five hardening items, 32-bit `x86` dropped, baseline profile only after measuring, and step 1 before stage 2 of the build plan. Suite rule (owner, 2026-11-25): each platform build is its own app, tuned to its OS, with as few dependencies as possible ([platform folders](https://github.com/kumasumit/ks-suite/blob/dev/specs/platform-folders.md#each-platform-build-is-optimized-for-its-os)). Model: [ks-jaiplayer's plan](https://github.com/kslabs-apps/jaiplayer/blob/dev/specs/plan-per-platform.md).
 
-KS Vault has **one platform: the Android phone** (`mobile/android/`). There is no Google TV, macOS, Windows or iOS build, and none is planned: a vault of IDs needs the phone's secure hardware, and typing on a TV remote is no place for a password. So this plan has one section; there is no `shared/` folder and nothing to share. Releases are tagged `android-vX.Y.Z` (suite rule [Platform tags](https://github.com/kumasumit/ks-suite/blob/dev/specs/versioning-signing.md), one-platform apps use their prefix too); the release workflow is ks-utility's at `@release` (its newest release). KS Vault has no update checker, so it needs no bridge release.
+Kavach Vault has **one platform: the Android phone** (`mobile/android/`). There is no Google TV, macOS, Windows or iOS build, and none is planned: a vault of IDs needs the phone's secure hardware, and typing on a TV remote is no place for a password. So this plan has one section; there is no `shared/` folder and nothing to share. Releases are tagged `android-vX.Y.Z` (suite rule [Platform tags](https://github.com/kumasumit/ks-suite/blob/dev/specs/versioning-signing.md), one-platform apps use their prefix too); the release workflow is ks-utility's at `@release` (its newest release). Kavach Vault has no update checker, so it needs no bridge release.
 
 The [Build plan](plan.md)'s stages still decide the features (backup, biometrics, camera, share-in). This plan decides **how each is done the Android way**, plus what the first version should tighten now.
 
@@ -58,7 +58,7 @@ The [Build plan](plan.md)'s stages still decide the features (backup, biometrics
 
 **OS integrations** (stage 2 and 3 of the build plan, done with Android's own parts)
 
-- "Save to KS Vault" from the share sheet (`ACTION_SEND` for images and PDFs), unlocking first.
+- "Save to Kavach Vault" from the share sheet (`ACTION_SEND` for images and PDFs), unlocking first.
 - In-app camera with CameraX, so no camera app writes a plain photo.
 - App shortcut "Search the vault" (static shortcut, no library).
 

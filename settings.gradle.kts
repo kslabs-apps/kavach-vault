@@ -21,5 +21,5 @@ includeBuild("ks-utility/kotlin")
 // The shared app lock, an Android library with a build of its own (com.ks:utility-applock-android).
 includeBuild("ks-utility/kotlin/utility-applock-android")
 
-// KS Vault is a phone-only app: its one module is in mobile/android.
+// Kavach Vault is a phone-only app: its one module is in mobile/android.
 include(":mobile:android")

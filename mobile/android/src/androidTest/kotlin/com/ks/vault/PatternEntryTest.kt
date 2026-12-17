@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
 
-/** The shared pattern pad in KS Vault: the characters a vault's pattern has always had, and its texts. */
+/** The shared pattern pad in Kavach Vault: the characters a vault's pattern has always had, and its texts. */
 @RunWith(AndroidJUnit4::class)
 class PatternEntryTest {
     @get:Rule val rule = createComposeRule()

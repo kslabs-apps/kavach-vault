@@ -1,12 +1,12 @@
-# KS Vault privacy policy
+# Kavach Vault privacy policy
 
-*Last updated: 27 November 2026*
+*Last updated: 17 December 2026*
 
-KS Vault is a notes, ID card and ticket vault that works entirely on your phone.
+Kavach Vault is a notes, ID card and ticket vault that works entirely on your phone.
 
-## What KS Vault collects
+## What Kavach Vault collects
 
-**Nothing.** KS Vault has no internet permission, so it cannot send anything anywhere. It has no accounts, no analytics, no crash reporting and no ads. The developer never receives any of your data.
+**Nothing.** Kavach Vault has no internet permission, so it cannot send anything anywhere. It has no accounts, no analytics, no crash reporting and no ads. The developer never receives any of your data.
 
 ## What stays on your phone
 
@@ -18,7 +18,7 @@ KS Vault is a notes, ID card and ticket vault that works entirely on your phone.
 
 - **Camera:** only to take a photo inside the app, which goes straight into the vault, encrypted.
 - **Notifications** and **start at boot:** only for the optional ID card expiry reminders.
-- **Biometrics:** only for the optional fingerprint or face unlock; Android does the check, and KS Vault never sees your fingerprint or face.
+- **Biometrics:** only for the optional fingerprint or face unlock; Android does the check, and Kavach Vault never sees your fingerprint or face.
 
 ## Sharing and backups
 
@@ -34,15 +34,15 @@ Questions: open an issue at https://github.com/kslabs-apps/kavach-vault/issues.
 
 ---
 
-# KS Vault गोपनीयता नीति
+# कवच वॉल्ट गोपनीयता नीति
 
-*आखिरी बार अपडेट: 27 नवंबर 2026*
+*आखिरी बार अपडेट: 17 दिसंबर 2026*
 
-KS Vault नोट्स, ID कार्ड और टिकट का वॉल्ट है जो पूरी तरह आपके फ़ोन पर चलता है।
+कवच वॉल्ट नोट्स, ID कार्ड और टिकट का वॉल्ट है जो पूरी तरह आपके फ़ोन पर चलता है।
 
-## KS Vault क्या इकट्ठा करता है
+## कवच वॉल्ट क्या इकट्ठा करता है
 
-**कुछ नहीं।** KS Vault के पास इंटरनेट की इजाज़त नहीं है, इसलिए यह कुछ भी कहीं नहीं भेज सकता। इसमें कोई अकाउंट, एनालिटिक्स, क्रैश रिपोर्टिंग या विज्ञापन नहीं है। डेवलपर को आपका कोई डेटा कभी नहीं मिलता।
+**कुछ नहीं।** कवच वॉल्ट के पास इंटरनेट की इजाज़त नहीं है, इसलिए यह कुछ भी कहीं नहीं भेज सकता। इसमें कोई अकाउंट, एनालिटिक्स, क्रैश रिपोर्टिंग या विज्ञापन नहीं है। डेवलपर को आपका कोई डेटा कभी नहीं मिलता।
 
 ## आपके फ़ोन पर क्या रहता है
 
@@ -54,7 +54,7 @@ KS Vault नोट्स, ID कार्ड और टिकट का वॉ�
 
 - **कैमरा:** सिर्फ़ ऐप में फ़ोटो लेने के लिए, जो सीधे वॉल्ट में एन्क्रिप्ट होकर जाती है।
 - **सूचनाएं** और **फ़ोन शुरू होने पर चलना:** सिर्फ़ ID कार्ड की मियाद के वैकल्पिक रिमाइंडर के लिए।
-- **बायोमेट्रिक:** सिर्फ़ फ़िंगरप्रिंट या चेहरे से वैकल्पिक अनलॉक के लिए; जांच Android करता है, KS Vault आपका फ़िंगरप्रिंट या चेहरा कभी नहीं देखता।
+- **बायोमेट्रिक:** सिर्फ़ फ़िंगरप्रिंट या चेहरे से वैकल्पिक अनलॉक के लिए; जांच Android करता है, कवच वॉल्ट आपका फ़िंगरप्रिंट या चेहरा कभी नहीं देखता।
 
 ## शेयर करना और बैकअप
 

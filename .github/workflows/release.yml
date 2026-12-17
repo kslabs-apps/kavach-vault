@@ -1,10 +1,10 @@
 name: Release
 
 # The release workflow is shared by every KS-Suite Kotlin app and lives in ks-utility
-# (specs/release-workflow.md there). This file only names KS Vault's platform: the Android phone app
+# (specs/release-workflow.md there). This file only names Kavach Vault's platform: the Android phone app
 # (no Google TV build).
 #
-#   Tag push android-vX.Y.Z       KS Vault's releases: builds and verifies the signed APK and AAB,
+#   Tag push android-vX.Y.Z       Kavach Vault's releases: builds and verifies the signed APK and AAB,
 #                                 then publishes the GitHub Release (a platform release, not marked
 #                                 latest; suite rule "Platform tags" in KS-Suite specs/versioning-signing.md).
 #   Tag push vX.Y.Z               Also accepted (a plain tag releases every platform; here the same one).
@@ -50,7 +50,8 @@ jobs:
       platform: ${{ inputs.platform || 'all' }}
       production-commit: ${{ inputs.production-commit }}
       app-name: ks-vault
-      display-name: KS Vault
+      display-name: Kavach Vault
+      renamed-from: "KS Vault"            # the name up to version 1.4.6; package and file names stay
       android-module: ":mobile:android"   # phone only: no tv-module, no desktop
       play-build-type: "play"             # the AAB is the Google Play build (no GitHub update link)
       node: true                          # the ks-utility language tool runs before each build

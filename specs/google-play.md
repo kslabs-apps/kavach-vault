@@ -1,14 +1,14 @@
 ---
 type: Plan
 title: Google Play readiness
-description: What KS Vault needs to be published on Google Play, what is built in the repository, and the steps only the owner can do in the Play Console.
+description: What Kavach Vault needs to be published on Google Play, what is built in the repository, and the steps only the owner can do in the Play Console.
 tags: [google-play, release, privacy, store-listing, plan]
 status: built; owner steps open
 ---
 
 # Google Play readiness
 
-KS Vault keeps releasing on GitHub as it does now. Google Play is a second way to get the same app: same package (`com.ks.vault`), same version numbers, same suite signing key, so an install from either place updates from the other.
+Kavach Vault keeps releasing on GitHub as it does now. Google Play is a second way to get the same app: same package (`com.ks.vault`), same version numbers, same suite signing key, so an install from either place updates from the other.
 
 ## Built in this repository
 
@@ -19,7 +19,7 @@ KS Vault keeps releasing on GitHub as it does now. Google Play is a second way t
 | Store listing text, English and Hindi: title, short description (80 characters), full description (4,000) | `mobile/android/play/listing/en-US/`, `mobile/android/play/listing/hi-IN/` | built |
 | Phone screenshots (list, ID card, lock screen) and the 1024 x 500 feature graphic | `mobile/android/play/listing/en-US/images/`, made by the test `PlayScreenshots` (`-e screenshots true`): the real screens with sample data in a test window, because the app's own window is `FLAG_SECURE`; never from a real vault | built |
 | 512 x 512 icon | `images/icon.png`, from `ic_launcher_foreground.xml` on the icon colour | built |
-| Target API: Play requires a recent `targetSdk`; KS Vault targets 37 | — | ready |
+| Target API: Play requires a recent `targetSdk`; Kavach Vault targets 37 | — | ready |
 | 16 KB memory pages (Android 15+): native libraries aligned | — | ready (checked) |
 
 ## Play Console answers (for the owner to enter)

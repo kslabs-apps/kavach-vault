@@ -1,7 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 
-// KS Vault, the phone app. Fully offline: see specs/constraints.md before adding anything here.
+// Kavach Vault, the phone app. Fully offline: see specs/constraints.md before adding anything here.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -11,7 +11,11 @@ plugins {
 // ---- Versioning (never hardcoded) ----------------------------------------------------------------
 // -PversionName / -PversionCode come from the release workflow (from the tag). A build from source
 // without them is version 0.0.0.
-val appVersionName: String = providers.gradleProperty("versionName").orNull ?: "0.0.0"
+// A DEV build (every debug build, and any build with -PksVariant=dev) is another app, com.ks.vault.dev:
+// it installs next to the released one and has its own vault. -PksDevVersion names its version.
+val devVariant: Boolean = providers.gradleProperty("ksVariant").orNull == "dev"
+val appVersionName: String = (if (devVariant) providers.gradleProperty("ksDevVersion").orNull?.takeIf { it.isNotBlank() } else null)
+    ?: providers.gradleProperty("versionName").orNull ?: "0.0.0"
 val appVersionCode: Int = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 1
 
 // ---- Signing: from SIGNING_* (CI) or an untracked keystore.properties (local) ----------------------
@@ -39,6 +43,8 @@ android {
         // Phones (arm64, 32-bit ARM) and x86_64 emulators and Chromebooks. 32-bit x86 is left out:
         // only very old emulators use it (specs/plan-per-platform.md, decision 2).
         buildConfigField("boolean", "PLAY_BUILD", "false")
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["shareLabel"] = "@string/share_target"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -53,7 +59,14 @@ android {
     }
 
     buildTypes {
+        fun com.android.build.api.dsl.ApplicationBuildType.dev() {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Kavach Vault DEV"
+            manifestPlaceholders["shareLabel"] = "Save to Kavach Vault DEV"
+        }
+        debug { dev() }
         release {
+            if (devVariant) dev()
             // R8 also removes every android.util.Log call (proguard-rules.pro).
             isMinifyEnabled = true
             isShrinkResources = true
@@ -68,6 +81,10 @@ android {
             buildConfigField("boolean", "PLAY_BUILD", "true")
         }
     }
+
+    // What a DEV build has of its own: the icon's ground and the shortcut, which names its package.
+    sourceSets.getByName("debug").res.directories.add("src/dev/res")
+    if (devVariant) for (type in listOf("release", "play")) sourceSets.getByName(type).res.directories.add("src/dev/res")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -163,7 +180,7 @@ abstract class CheckNoNetworkPermission : DefaultTask() {
         val text = manifest.get().asFile.readText()
         val found = forbidden.filter { text.contains("\"$it\"") }
         if (found.isNotEmpty()) {
-            throw GradleException("KS Vault must have no network access, but the merged manifest asks for: ${found.joinToString()}")
+            throw GradleException("Kavach Vault must have no network access, but the merged manifest asks for: ${found.joinToString()}")
         }
         report.get().asFile.writeText("No network permission.\n")
     }

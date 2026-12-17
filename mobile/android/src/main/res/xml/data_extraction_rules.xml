@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing of KS Vault is ever copied to a cloud backup or to another device. -->
+<!-- Nothing of Kavach Vault is ever copied to a cloud backup or to another device. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

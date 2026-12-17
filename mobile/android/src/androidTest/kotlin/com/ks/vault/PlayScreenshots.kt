@@ -111,7 +111,7 @@ class PlayScreenshots {
     @Test fun icon() {
         val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawColor(ContextCompat.getColor(context, R.color.icon_background))
+        canvas.drawColor(0xFF3B2A8C.toInt()) // the released app's; this test runs in a DEV build, whose icon is amber
         ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)!!.apply { setBounds(-64, -64, 576, 576); draw(canvas) }
         File(out, "icon-512.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -136,7 +136,7 @@ class PlayScreenshots {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((40 * scale).dp)) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size((260 * scale).dp))
                 Column(Modifier.width((560 * scale).dp)) {
-                    Text("KS Vault", color = Color.White, fontSize = (84 * scale).sp, fontWeight = FontWeight.Bold)
+                    Text("Kavach Vault", color = Color.White, fontSize = (84 * scale).sp, fontWeight = FontWeight.Bold)
                     Text("Notes, ID cards and tickets.\nEncrypted. Offline. Yours.", color = Color.White, fontSize = (38 * scale).sp, lineHeight = (50 * scale).sp)
                 }
             }
