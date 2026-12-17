@@ -6,11 +6,11 @@ import android.os.Bundle
 import androidx.core.content.IntentCompat
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import com.ks.vault.ui.NoLearningKeyboard
+import com.ks.utility.applock.NoLearningKeyboard
+import com.ks.utility.applock.SecureWindow
 import com.ks.vault.ui.VaultRoot
 import com.ks.vault.ui.VaultTheme
 
@@ -20,10 +20,8 @@ class MainActivity : AppCompatActivity() {
     private val app get() = application as VaultApp
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // No screenshots, no screen recording, and a blank thumbnail in recents. Compose dialogs and
-        // menus inherit it from this window.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        WindowHardening.apply(window.decorView)
+        // No screenshots, recording, recents thumbnail, overlay touches or autofill (specs/plan-per-platform.md).
+        SecureWindow.protect(window)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         receiveShare(intent)

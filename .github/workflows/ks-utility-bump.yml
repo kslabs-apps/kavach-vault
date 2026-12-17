@@ -2,7 +2,8 @@ name: Move to the newest ks-utility
 
 # Every KS-Suite app uses ks-utility's newest tag. When ks-utility releases (or once a day, in case a
 # notice was missed), ks-utility's shared bump workflow moves the submodule to the newest tag in its
-# own commit, runs these tests and pushes it to dev (ks-utility specs/release-workflow.md).
+# own commit, runs these tests and, only when they pass, pushes it to a branch and opens an issue
+# with the link to the pull request into main (ks-utility specs/release-workflow.md).
 on:
   repository_dispatch:
     types: [ks-utility-released]
@@ -15,7 +16,7 @@ permissions: {}
 jobs:
   bump:
     permissions: { contents: write, issues: write }
-    uses: kslabs-apps/ks-utility/.github/workflows/ks-utility-bump.yml@main
+    uses: kslabs-apps/ks-utility/.github/workflows/ks-utility-bump.yml@release
     with:
       kind: kotlin
       java: true

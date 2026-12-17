@@ -10,7 +10,7 @@ status: approved
 
 **Status: approved by the owner on 2026-11-25:** all five hardening items, 32-bit `x86` dropped, baseline profile only after measuring, and step 1 before stage 2 of the build plan. Suite rule (owner, 2026-11-25): each platform build is its own app, tuned to its OS, with as few dependencies as possible ([platform folders](https://github.com/kumasumit/ks-suite/blob/dev/specs/platform-folders.md#each-platform-build-is-optimized-for-its-os)). Model: [ks-jaiplayer's plan](https://github.com/kslabs-apps/jaiplayer/blob/dev/specs/plan-per-platform.md).
 
-KS Vault has **one platform: the Android phone** (`mobile/android/`). There is no Google TV, macOS, Windows or iOS build, and none is planned: a vault of IDs needs the phone's secure hardware, and typing on a TV remote is no place for a password. So this plan has one section; there is no `shared/` folder and nothing to share. Releases are tagged `android-vX.Y.Z` (suite rule [Platform tags](https://github.com/kumasumit/ks-suite/blob/dev/specs/versioning-signing.md), one-platform apps use their prefix too); the release workflow is ks-utility's at `@main` (its newest release). KS Vault has no update checker, so it needs no bridge release.
+KS Vault has **one platform: the Android phone** (`mobile/android/`). There is no Google TV, macOS, Windows or iOS build, and none is planned: a vault of IDs needs the phone's secure hardware, and typing on a TV remote is no place for a password. So this plan has one section; there is no `shared/` folder and nothing to share. Releases are tagged `android-vX.Y.Z` (suite rule [Platform tags](https://github.com/kumasumit/ks-suite/blob/dev/specs/versioning-signing.md), one-platform apps use their prefix too); the release workflow is ks-utility's at `@release` (its newest release). KS Vault has no update checker, so it needs no bridge release.
 
 The [Build plan](plan.md)'s stages still decide the features (backup, biometrics, camera, share-in). This plan decides **how each is done the Android way**, plus what the first version should tighten now.
 
@@ -73,8 +73,8 @@ The [Build plan](plan.md)'s stages still decide the features (backup, biometrics
 Built on `dev`:
 
 - Keystore key with `setUnlockedDeviceRequired(true)` (Android 9+). Checked that it is created and used with and without a screen PIN; using it while the phone is locked was not tested by hand (the vault locks when the screen goes off anyway).
-- Window: `filterTouchesWhenObscured`, autofill excluded for the whole window, accessibility data sensitive on Android 14+ (`WindowHardening`); a device test checks all three and `FLAG_SECURE`.
-- Every text field asks the keyboard not to learn (`NoLearningKeyboard`, `IME_FLAG_NO_PERSONALIZED_LEARNING` through Compose's text-input interceptor).
+- Window: `filterTouchesWhenObscured`, autofill excluded for the whole window, accessibility data sensitive on Android 14+ (`SecureWindow` of the shared app lock); a device test checks all three and `FLAG_SECURE`.
+- Every text field asks the keyboard not to learn (`NoLearningKeyboard` of the shared app lock, `IME_FLAG_NO_PERSONALIZED_LEARNING` through Compose's text-input interceptor).
 - Predictive back declared (`enableOnBackInvokedCallback`).
 - ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64`: release APK 9.6 MB → 7.3 MB. Native libraries stay 16 KB page-aligned.
 - The Add button is a plain FAB with icon and text, so its label reaches TalkBack (it was reported as unlabeled before).

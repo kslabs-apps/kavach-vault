@@ -1,12 +1,13 @@
 package com.ks.vault.auth
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
-import android.provider.Settings
-import com.ks.vault.crypto.BiometricKey
+import com.ks.utility.applock.Attempt
+import com.ks.utility.applock.BiometricCipher
+import com.ks.utility.applock.BiometricKey
+import com.ks.utility.applock.BiometricResult
+import com.ks.utility.applock.Lockout
 import com.ks.vault.crypto.FileCipher
-import javax.crypto.Cipher
 import com.ks.vault.crypto.KeystoreWrapper
 import com.ks.vault.crypto.SecretKind
 import com.ks.vault.crypto.VaultKeys
@@ -14,20 +15,25 @@ import com.ks.vault.crypto.VaultUnreadableException
 import com.ks.vault.crypto.wipe
 import com.ks.vault.data.VaultDatabase
 import com.ks.vault.data.VaultRepository
+import com.ks.vault.reminders.ExpiryReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import com.ks.vault.reminders.ExpiryReminders
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
 
 /**
  * Whether the vault is open, for the whole app. Unlocking opens the encrypted database; locking
@@ -42,23 +48,26 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         data class Unlocked(val vault: VaultRepository, val kind: SecretKind) : State
     }
 
-    sealed interface UnlockResult {
-        data object Ok : UnlockResult
-        /** Wrong secret; [waitMillis] until the next try is allowed (0: now). */
-        data class Wrong(val waitMillis: Long, val failures: Int) : UnlockResult
-        data class Wait(val waitMillis: Long) : UnlockResult
-        data object Unreadable : UnlockResult
+    /** What became of one try of the secret. */
+    enum class TryResult {
+        RIGHT,
+        WRONG,
+        /** Not checked: a wait is running, or the count cannot be saved ([Lockout.status] tells which). */
+        REFUSED,
+        /** The key file cannot be used on this phone, or the new one could not be saved. */
+        FAILED,
     }
+
+    /** What became of turning fingerprint or face unlock on. */
+    enum class BiometricSetup { ON, WRONG, NOT_DONE, FAILED }
 
     private val keys = VaultKeys(File(context.noBackupFilesDir, "vault.key"), KeystoreWrapper())
     private val files = FileCipher(File(context.noBackupFilesDir, "attachments"))
-    val lockout = Lockout(PrefsLockoutStore(context), System::currentTimeMillis)
+    /** The shared app lock (ks-utility, specs/applock-android.md). Every check of the secret runs inside its `attempt`. */
+    private val earlier = EarlierPattern(context.noBackupFilesDir)
+    val lockout = Lockout(PrefsLockoutStorage(context) { if (keys.kind() == SecretKind.PATTERN) earlier.mark() }, context)
     private val bioFile = File(context.noBackupFilesDir, "vault.bio")
-    private val bioKey = BiometricKey()
-    private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
-
-    /** The vault key held only between checking the secret and the biometric prompt that seals it. */
-    private var pendingBioKey: ByteArray? = null
+    private val bioKey = BiometricKey("ks_vault_bio_v1")
 
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -67,6 +76,9 @@ class VaultSession(private val context: Context, private val settings: VaultSett
     private var idleJob: Job? = null
     private var reminderJob: Job? = null
     @Volatile private var lastTouch = SystemClock.elapsedRealtime()
+
+    /** Goes up with every lock; [open] compares it. */
+    private var locks = 0
 
     /** Set while a picker the app opened is in front, so leaving the app for it does not lock. */
     @Volatile var externalUntil = 0L
@@ -77,69 +89,154 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         return if (kind == null) State.NeedsSetup else State.Locked(kind)
     }
 
-    /** Sets up a new vault and opens it. [secret] is wiped. */
-    suspend fun setUp(secret: CharArray, kind: SecretKind) {
-        val vaultKey = withContext(Dispatchers.Default) {
-            try { keys.create(secret, kind) } finally { secret.wipe() }
+    /** Sets up a new vault and opens it. [secret] is wiped. False when the phone could not save it. */
+    suspend fun setUp(secret: CharArray, kind: SecretKind): Boolean = withContext(NonCancellable) {
+        val locksBefore = locks
+        val vaultKey = try {
+            earlier.retire()
+            // First, while there is nothing to protect: a vault never exists without its count.
+            lockout.reset()
+            withContext(Dispatchers.Default) { keys.create(secret, kind) }
+        } catch (_: IOException) {
+            return@withContext false
+        } finally {
+            secret.wipe()
         }
-        open(vaultKey, kind)
-        lockout.recordSuccess()
-        rememberBootCount()
+        open(vaultKey, kind, locksBefore)
+        true
     }
 
-    /** Tries [secret], which is wiped. */
-    suspend fun unlock(secret: CharArray): UnlockResult {
+    /** The vault key, and the form of the pattern that opened it when that was not the drawing itself (it is wiped by [done]). */
+    private class Opened(val key: ByteArray, val form: CharArray?) {
+        fun done() {
+            key.wipe()
+            form?.wipe()
+        }
+    }
+
+    /** [secret] opens the key file, or, while [earlier] is pending, one of its other forms does. Null: none does. */
+    private fun openKey(secret: CharArray): Opened? {
+        keys.unlock(secret)?.let { return Opened(it, null) }
+        if (!earlier.pending() || keys.kind() != SecretKind.PATTERN) return null
+        for (form in EarlierPattern.formsOf(secret)) {
+            val key = try { keys.unlock(form) } catch (e: Exception) { form.wipe(); throw e }
+            if (key != null) return Opened(key, form)
+            form.wipe()
+        }
+        return null
+    }
+
+    /** After a right try: a pattern of an earlier version is saved as drawn, and the mark goes. */
+    private fun settle(opened: Opened, secret: CharArray) {
         try {
-            val wait = lockout.waitMillis()
-            if (wait > 0) return UnlockResult.Wait(wait)
-            val kind = keys.kind() ?: return UnlockResult.Unreadable
-            val vaultKey = try {
-                withContext(Dispatchers.Default) { keys.unlock(secret) }
-            } catch (_: VaultUnreadableException) {
-                return UnlockResult.Unreadable
-            }
-            if (vaultKey == null) {
-                lockout.recordFailure()
-                return UnlockResult.Wrong(lockout.waitMillis(), lockout.failures)
-            }
-            lockout.recordSuccess()
-            rememberBootCount()
-            open(vaultKey, kind)
-            return UnlockResult.Ok
+            val form = opened.form
+            if (form != null && !keys.change(form, secret, SecretKind.PATTERN)) return
+            earlier.retire()
+        } catch (_: IOException) {
+            // The vault opens as it is; it is saved again at the next right try.
+        } catch (_: VaultUnreadableException) {
+        }
+    }
+
+    /** One counted try of [secret], which is wiped. The caller calls [Opened.done]; null when the key file cannot be used. */
+    private suspend fun tryKey(secret: CharArray): Attempt<Opened>? = withContext(NonCancellable) {
+        try {
+            val tried = lockout.attempt { withContext(Dispatchers.Default) { openKey(secret) } }
+            if (tried is Attempt.Right && earlier.pending()) withContext(Dispatchers.Default) { settle(tried.value, secret) }
+            tried
+        } catch (_: VaultUnreadableException) {
+            null
         } finally {
             secret.wipe()
         }
     }
 
-    /** Checks [current] and replaces it with [newSecret]. Both are wiped. False when [current] is wrong. */
-    suspend fun changeSecret(current: CharArray, newSecret: CharArray, newKind: SecretKind): Boolean {
-        try {
-            val ok = withContext(Dispatchers.Default) { keys.change(current, newSecret, newKind) }
-            val s = _state.value
-            if (ok && s is State.Unlocked) _state.value = s.copy(kind = newKind)
-            return ok
+    private fun Attempt<*>?.result() = when (this) {
+        is Attempt.Right -> TryResult.RIGHT
+        is Attempt.Wrong -> TryResult.WRONG
+        is Attempt.Wait, Attempt.Unavailable -> TryResult.REFUSED
+        null -> TryResult.FAILED
+    }
+
+    /** Tries [secret], which is wiped, and opens the vault when it is right. */
+    suspend fun unlock(secret: CharArray): TryResult = withContext(NonCancellable) {
+        val locksBefore = locks
+        val kind = keys.kind()
+        if (kind == null) {
+            secret.wipe()
+            return@withContext TryResult.FAILED
+        }
+        val tried = tryKey(secret)
+        if (tried is Attempt.Right) open(tried.value.key, kind, locksBefore).also { tried.value.form?.wipe() }
+        tried.result()
+    }
+
+    /** Checks [current] and replaces it with [newSecret]. Both are wiped. */
+    suspend fun changeSecret(current: CharArray, newSecret: CharArray, newKind: SecretKind): TryResult = withContext(NonCancellable) {
+        val tried = try {
+            lockout.attempt {
+                withContext(Dispatchers.Default) {
+                    if (!earlier.pending()) {
+                        if (keys.change(current, newSecret, newKind)) Unit else null
+                    } else {
+                        val opened = openKey(current)
+                        if (opened == null) {
+                            null
+                        } else {
+                            try {
+                                if (keys.change(opened.form ?: current, newSecret, newKind)) Unit else null
+                            } finally {
+                                opened.done()
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: VaultUnreadableException) {
+            null
+        } catch (_: IOException) {
+            null
         } finally {
             current.wipe()
             newSecret.wipe()
         }
+        if (tried is Attempt.Right) {
+            earlier.retire()
+            _state.update {
+                when (it) {
+                    is State.Unlocked -> it.copy(kind = newKind)
+                    is State.Locked -> it.copy(kind = newKind)
+                    State.NeedsSetup -> it
+                }
+            }
+        }
+        tried.result()
     }
 
-    /** Checks [secret] without changing the lock state (for confirming a change). */
-    suspend fun check(secret: CharArray): Boolean = try {
-        withContext(Dispatchers.Default) { keys.unlock(secret)?.also { it.wipe() } != null }
-    } catch (_: VaultUnreadableException) {
-        false
-    } finally {
-        secret.wipe()
+    /** Checks [secret], which is wiped, without changing the lock state (for confirming a change). */
+    suspend fun check(secret: CharArray): TryResult {
+        val tried = tryKey(secret)
+        if (tried is Attempt.Right) tried.value.done()
+        return tried.result()
     }
 
-    private suspend fun open(vaultKey: ByteArray, kind: SecretKind) {
+    /** Opens the vault with [vaultKey], which is wiped, unless it was locked or left since [locksBefore]. */
+    private suspend fun open(vaultKey: ByteArray, kind: SecretKind, locksBefore: Int) {
         val repo = try {
+            if (locks != locksBefore) {
+                _state.value = initialState()
+                return
+            }
             withContext(Dispatchers.IO) {
                 VaultRepository(VaultDatabase.open(context, vaultKey), files).also { it.removeStrayFiles() }
             }
         } finally {
             vaultKey.wipe()
+        }
+        if (locks != locksBefore) {
+            withContext(Dispatchers.IO) { repo.close() }
+            _state.value = initialState()
+            return
         }
         lastTouch = SystemClock.elapsedRealtime()
         _state.value = State.Unlocked(repo, kind)
@@ -155,6 +252,7 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     /** Locks now: closes the database and forgets the repository. */
     fun lock() {
+        locks++
         idleJob?.cancel()
         reminderJob?.cancel()
         com.ks.vault.documents.ShareTokens.clear()
@@ -180,10 +278,12 @@ class VaultSession(private val context: Context, private val settings: VaultSett
             disableBiometric()
             ExpiryReminders.update(context, enabled = false, expiryDays = emptyList())
             keys.erase()
+            earlier.retire()
             context.deleteDatabase(VaultDatabase.NAME)
             File(context.noBackupFilesDir, "attachments").deleteRecursively()
         }
-        lockout.recordSuccess()
+        // Setting up the next vault starts the count again too, so a failure here changes nothing.
+        try { lockout.reset() } catch (_: IOException) { }
         _state.value = State.NeedsSetup
     }
 
@@ -191,87 +291,82 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     val biometricEnabled: Boolean get() = bioFile.isFile
 
-    private fun bootCount(): Int? =
-        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }.getOrNull()
-
-    private fun rememberBootCount() {
-        bootCount()?.let { prefs.edit().putInt(KEY_BOOT, it).apply() }
-    }
-
-    /** True when the unlock screen may offer the biometric prompt now ([BiometricGate]). */
-    fun biometricAllowedNow(): Boolean = BiometricGate.allowed(
-        enabled = biometricEnabled,
-        bootCountNow = bootCount(),
-        bootCountAtSecretUnlock = if (prefs.contains(KEY_BOOT)) prefs.getInt(KEY_BOOT, -1) else null,
-        lockoutWaitMillis = lockout.waitMillis(),
-    )
+    /** True when the unlock screen may offer the biometric prompt now; [unlockWithBiometric] asks again. */
+    suspend fun biometricOffered(): Boolean = biometricEnabled && lockout.biometricAllowed()
 
     /**
-     * First half of turning biometrics on: checks [secret] (wiped) and returns the cipher to hand to the
-     * biometric prompt, or null when the secret is wrong.
+     * Turns fingerprint or face unlock on: checks [secret] (wiped), then seals a copy of the vault key with
+     * the cipher that [ask] has confirmed with the biometric prompt.
      */
-    suspend fun prepareEnableBiometric(secret: CharArray): Cipher? {
-        val vaultKey = try {
-            withContext(Dispatchers.Default) { keys.unlock(secret) }
-        } catch (_: VaultUnreadableException) {
-            null
-        } finally {
-            secret.wipe()
-        } ?: return null
-        pendingBioKey?.wipe()
-        pendingBioKey = vaultKey
-        bioKey.destroy() // a fresh key each time it is turned on
-        return bioKey.encryptCipher()
-    }
-
-    /** Second half: the prompt succeeded, so [cipher] can seal the vault key. */
-    fun finishEnableBiometric(cipher: Cipher) {
-        val vaultKey = pendingBioKey ?: return
+    suspend fun enableBiometric(secret: CharArray, ask: suspend (Cipher) -> BiometricResult): BiometricSetup {
+        val vaultKey = when (val tried = tryKey(secret)) {
+            is Attempt.Right -> tried.value.key.also { tried.value.form?.wipe() }
+            is Attempt.Wrong -> return BiometricSetup.WRONG
+            is Attempt.Wait, Attempt.Unavailable -> return BiometricSetup.NOT_DONE
+            null -> return BiometricSetup.FAILED
+        }
         try {
-            val box = cipher.iv + cipher.doFinal(vaultKey)
-            val tmp = File(bioFile.path + ".new")
-            tmp.writeBytes(box)
-            tmp.renameTo(bioFile)
+            val fresh = withContext(Dispatchers.IO) { bioKey.newCipher() } as? BiometricCipher.Ready ?: return BiometricSetup.FAILED
+            val confirmed = ask(fresh.cipher) as? BiometricResult.Confirmed ?: return BiometricSetup.NOT_DONE
+            return withContext(NonCancellable + Dispatchers.IO) {
+                try {
+                    saveBiometricBox(bioKey.seal(confirmed.cipher, vaultKey))
+                    BiometricSetup.ON
+                } catch (_: Exception) {
+                    disableBiometric()
+                    BiometricSetup.FAILED
+                }
+            }
         } finally {
             vaultKey.wipe()
-            pendingBioKey = null
         }
     }
 
-    fun cancelEnableBiometric() {
-        pendingBioKey?.wipe()
-        pendingBioKey = null
+    /** Written beside the old file and renamed over it, so there is never half a box. */
+    private fun saveBiometricBox(box: ByteArray) {
+        val tmp = File(bioFile.path + ".new")
+        tmp.outputStream().use {
+            it.write(box)
+            it.fd.sync()
+        }
+        if (!tmp.renameTo(bioFile)) throw IOException("Could not save the biometric box")
     }
 
     fun disableBiometric() {
-        cancelEnableBiometric()
         bioFile.delete()
         runCatching { bioKey.destroy() }
     }
 
     /**
-     * The cipher for the unlock prompt, or null when biometrics cannot be used: then they are turned off
-     * (for example a new fingerprint was enrolled, which destroys the key).
+     * Opens the vault with the copy of its key that only a confirmed fingerprint or face can open: [ask]
+     * shows the prompt. When the prompt's key is gone for good (a new fingerprint was enrolled), biometric
+     * unlock is turned off; after any other failure the password or pattern is used and the setting stays.
      */
-    fun biometricUnlockCipher(): Cipher? = try {
-        bioKey.decryptCipher(bioFile.readBytes().copyOf(BiometricKey.NONCE_BYTES))
-    } catch (_: Exception) {
-        disableBiometric()
-        null
-    }
-
-    /** The prompt succeeded: [cipher] opens the vault key and the vault opens. */
-    suspend fun unlockWithBiometric(cipher: Cipher): Boolean {
-        val kind = keys.kind() ?: return false
-        val vaultKey = try {
-            val box = bioFile.readBytes()
-            cipher.doFinal(box, BiometricKey.NONCE_BYTES, box.size - BiometricKey.NONCE_BYTES)
-        } catch (_: Exception) {
-            disableBiometric()
-            return false
+    suspend fun unlockWithBiometric(ask: suspend (Cipher) -> BiometricResult) {
+        val box = try {
+            withContext(Dispatchers.IO) { bioFile.readBytes() }
+        } catch (_: IOException) {
+            return
         }
-        open(vaultKey, kind)
-        return true
+        val cipher = when (val c = withContext(Dispatchers.IO) { bioKey.cipherFor(box) }) {
+            is BiometricCipher.Ready -> c.cipher
+            BiometricCipher.Gone -> return disableBiometric()
+            BiometricCipher.Unavailable -> return
+        }
+        val confirmed = ask(cipher) as? BiometricResult.Confirmed ?: return
+        withContext(NonCancellable) {
+            val locksBefore = locks
+            val kind = keys.kind() ?: return@withContext
+            val vaultKey = try {
+                bioKey.open(confirmed.cipher, box)
+            } catch (_: AEADBadTagException) {
+                disableBiometric()
+                null
+            } catch (_: Exception) {
+                null
+            }
+            if (vaultKey != null) open(vaultKey, kind, locksBefore)
+        }
     }
 
     // ---- Files shared into the vault ------------------------------------------------------------
@@ -333,19 +428,6 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     companion object {
         const val EXTERNAL_GRACE_MS = 3 * 60_000L
-        private const val KEY_BOOT = "bootCountAtSecretUnlock"
         private const val CLOSE_DELAY_MS = 300L
     }
-}
-
-/** commit(), not apply(): a failed try must be on disk before the next one, even if the app is killed right after. */
-@SuppressLint("ApplySharedPref")
-private class PrefsLockoutStore(context: Context) : LockoutStore {
-    private val prefs = context.getSharedPreferences("lockout", Context.MODE_PRIVATE)
-    override var failures: Int
-        get() = prefs.getInt("failures", 0)
-        set(v) { prefs.edit().putInt("failures", v).commit() }
-    override var lastFailureAt: Long
-        get() = prefs.getLong("lastFailureAt", 0)
-        set(v) { prefs.edit().putLong("lastFailureAt", v).commit() }
 }

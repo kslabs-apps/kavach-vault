@@ -24,7 +24,7 @@ KS Vault is an Android phone app that keeps notes, ID cards and tickets on the p
 - **List and search:** one list, newest first, pinned items on top, with a filter by kind. Search looks in titles, notes and fields as you type.
 - **Copy a field** (a PAN number, a PNR) with one tap. The clipboard copy is marked sensitive (`EXTRA_IS_SENSITIVE`, so Android does not preview it) and cleared after 60 seconds.
 
-**The lock.**
+**The lock** is the suite's shared app lock, [`com.ks:utility-applock-android`](https://github.com/kslabs-apps/ks-utility/blob/main/specs/applock-android.md): the pattern pad, the count of wrong tries with its waits, the biometric prompt with its key, and the window protection.
 
 - **Set up on first start:** choose a password (at least 6 characters) or a pattern (at least 4 dots on a 3 x 3 grid), entered twice. The app warns plainly: there is no recovery; a forgotten secret means the data is gone, unless there is a backup file.
 - **Unlock** with the same secret. Wrong attempts lock out for longer each time: 5 free tries, then 30 s, 1 min, 5 min, 15 min, then 1 hour per try. The count survives restarts.
@@ -50,7 +50,7 @@ Keystore key (AES-256-GCM, non-exportable, StrongBox when the phone has it)
 ```
 
 - **Both layers are needed** to open the vault: the secret, and the Keystore key that never leaves this phone's secure hardware. A copy of the app's files is useless on another device, and a pattern's small number of possibilities cannot be tried on a computer.
-- **No secret is stored, not even a hash.** A wrong secret simply fails to open the inner layer (the GCM tag check, constant time). The lockout counter is stored next to it.
+- **No secret is stored, not even a hash.** A wrong secret simply fails to open the inner layer (the GCM tag check, constant time). The app lock's count is kept in the app's private settings.
 - **Database:** Room on SQLCipher (AES-256), opened with the vault key after unlock and closed on lock.
 - **Attachments:** each is a file in app-private storage (`filesDir/attachments/`), encrypted with AES-256-GCM under its own random file key, which is kept in the encrypted database. They are decrypted into memory to show them, never to disk or the cache. Limit 20 MB per file.
 - **Biometrics** (stage 2): a second Keystore key that needs a strong biometric for each use and is invalidated when a new fingerprint or face is enrolled, wraps a second copy of the vault key.
@@ -61,6 +61,10 @@ Keystore key (AES-256-GCM, non-exportable, StrongBox when the phone has it)
 - **Kotlin strings** cannot be wiped, so the secret is read as a `CharArray` and the keys as `ByteArray`s, which are filled with zeros once used and on lock.
 
 Threats this does **not** cover, said plainly in the spec and the app's About text: a rooted or infected phone, someone watching the pattern being drawn, and someone who knows the secret.
+
+### Vaults from before the shared app lock
+
+Nothing in the key file, the database or the attachments changes, so there is no step that could lose them: the same password or pattern opens the same file, and the biometric setting with its key stays. Only the count of wrong tries has a new form. The first start after the update writes it in one save, which also removes the old values (`auth/PrefsLockoutStorage.kt`); an end of the app at any moment leaves the old values or the new ones. The count is kept, and a wait that was running starts again in full. Patterns from earlier versions keep working after the update.
 
 ## Storage, backup and restore
 
@@ -86,7 +90,7 @@ Through ks-utility, as every suite app ([languages](https://github.com/kslabs-ap
 ## Code layout
 
 - The Gradle build goes in `mobile/android/` (Gradle path `:mobile:android`); the root `app/` skeleton is removed. No `shared/` folder (one target).
-- Packages under `com.ks.vault`: `auth/` (setup, unlock, lockout, auto-lock), `crypto/` (key derivation, Keystore, file encryption), `data/` (Room database, entities), `notes/` (the item list, detail and editor screens, for every kind), `documents/` (attachments: import, thumbnails, viewer), `settings/`, `ui/` (theme, pattern pad, navigation, shared pieces).
+- Packages under `com.ks.vault`: `auth/` (setup, unlock, auto-lock, the shared app lock's storage), `crypto/` (key derivation, Keystore, file encryption), `data/` (Room database, entities), `notes/` (the item list, detail and editor screens, for every kind), `documents/` (attachments: import, thumbnails, viewer), `settings/`, `ui/` (theme, navigation, shared pieces).
 - One activity, Jetpack Compose screens, simple state holders without a dependency-injection library.
 
 ## Libraries and licences
@@ -102,7 +106,7 @@ Every one is checked against the merged manifest for network permissions when it
 | AndroidX Room (runtime; compiler through KSP at build time) | database | Apache-2.0 | 1 |
 | SQLCipher for Android (`net.zetetic:sqlcipher-android`) | database encryption | BSD-3-Clause (Zetetic community licence) | 1 |
 | ks-utility | language files, version text, release workflow | MIT (first-party) | 1 |
-| AndroidX Biometric | biometric unlock | Apache-2.0 | 2 |
+| AndroidX Biometric (through the shared app lock) | biometric unlock | Apache-2.0 | 2 |
 | CameraX (camera-core, camera-camera2, camera-lifecycle) | photos taken inside the app, so no plain copy is ever written by a camera app | Apache-2.0 | 2 |
 | JUnit 4 (tests only) | unit tests | EPL-1.0 | 1 |
 | AndroidX Test, Compose UI Test (tests only) | device tests | Apache-2.0 | 1 |
