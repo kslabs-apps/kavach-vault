@@ -356,9 +356,10 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         val confirmed = ask(cipher) as? BiometricResult.Confirmed ?: return
         withContext(NonCancellable) {
             val locksBefore = locks
-            val kind = keys.kind() ?: return@withContext
+            // The key file read and the Keystore step run off the main thread, so the screen stays smooth.
+            val kind = withContext(Dispatchers.IO) { keys.kind() } ?: return@withContext
             val vaultKey = try {
-                bioKey.open(confirmed.cipher, box)
+                withContext(Dispatchers.IO) { bioKey.open(confirmed.cipher, box) }
             } catch (_: AEADBadTagException) {
                 disableBiometric()
                 null

@@ -69,21 +69,38 @@ fun SecretEntry(
     buttonText: String,
     enabled: Boolean,
     onSubmit: (CharArray) -> Unit,
+    minLength: Int = 0,
 ) {
     when (kind) {
         SecretKind.PASSWORD -> {
             var text by remember { mutableStateOf("") }
+            // A new password: the minimum shows under the field from the start; a too-short try turns it
+            // red with the reason, and it clears by itself once the password is long enough.
+            var triedShort by remember(minLength) { mutableStateOf(false) }
+            val short = minLength > 0 && text.length < minLength
+            val showError = triedShort && short
             val submit = {
-                if (text.isNotEmpty()) {
+                if (short && text.isNotEmpty()) {
+                    triedShort = true
+                } else if (text.isNotEmpty()) {
                     val chars = text.toCharArray()
                     text = ""
+                    triedShort = false
                     onSubmit(chars)
                 }
             }
+            val minHint = stringResource(R.string.lock_password_min_hint, minLength.toString())
+            val tooShort = stringResource(R.string.lock_password_too_short, minLength.toString())
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(stringResource(R.string.lock_password)) },
+                isError = showError,
+                supportingText = if (minLength > 0) {
+                    { Text(if (showError) tooShort else minHint, modifier = Modifier.testTag("passwordHint")) }
+                } else {
+                    null
+                },
                 singleLine = true,
                 enabled = enabled,
                 visualTransformation = PasswordVisualTransformation(),
@@ -204,6 +221,7 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
             kind = kind,
             buttonText = stringResource(if (first == null) R.string.common_next else R.string.common_done),
             enabled = true,
+            minLength = if (first == null && kind == SecretKind.PASSWORD) Passwords.MIN_LENGTH else 0,
             onSubmit = { secret ->
                 val longEnough = if (kind == SecretKind.PASSWORD) Passwords.longEnough(secret) else Secrets.isPattern(secret)
                 if (first == null && !longEnough) {
