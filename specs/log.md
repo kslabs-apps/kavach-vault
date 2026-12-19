@@ -1,3 +1,7 @@
+# 2026-12-19
+
+* **Update**: [App updates](app-updates.md): Settings has the suite's shared "Updates" section in its offline form (ks-utility `v0.33.0`, `com.ks:utility-app-update-ui`); **Check for updates** opens the app's place on the KS Labs page in the browser. Still no network permission.
+
 # 2026-12-17
 
 * **Update**: [Overview](overview.md#names): the app is now called Kavach Vault (कवच वॉल्ट in Hindi); ids, data and file names stay. `CHANGELOG.md` added. Entries below use the earlier name, KS Vault.

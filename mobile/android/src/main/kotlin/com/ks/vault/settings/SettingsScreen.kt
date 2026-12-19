@@ -39,8 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ks.utility.appupdate.AppUpdate
-import com.ks.utility.appupdate.GitHubRepo
+import com.ks.utility.appupdate.ui.OfflineUpdatesSection
 import com.ks.vault.BuildConfig
 import com.ks.vault.R
 import com.ks.vault.auth.VaultSession
@@ -49,7 +48,8 @@ import com.ks.vault.crypto.SecretKind
 import com.ks.vault.ui.Navigator
 import com.ks.vault.ui.Route
 
-private val REPO = GitHubRepo.parse("kslabs-apps/kavach-vault")!!
+/** Where a new version is: this app's place on the KS Labs page. */
+internal const val STORE_PAGE = "https://kslabs-apps.github.io/#kavach-vault"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -129,26 +129,19 @@ fun SettingsScreen(session: VaultSession, settings: VaultSettings, nav: Navigato
             }
 
             Divider()
-            Section(stringResource(R.string.common_app_update_section))
-            val version = BuildConfig.VERSION_NAME
-            Text(
-                if (version == AppUpdate.DEV_VERSION) stringResource(R.string.common_app_update_dev)
-                else stringResource(R.string.common_app_update_current, version),
-                style = MaterialTheme.typography.bodyMedium,
-            )
             if (BuildConfig.PLAY_BUILD) {
                 // Google Play updates the app; Play does not allow pointing to another download.
+                Section(stringResource(R.string.common_app_update_section))
+                Text(stringResource(R.string.common_app_update_current, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.settings_update_play), style = MaterialTheme.typography.bodySmall)
             } else {
-            Text(stringResource(R.string.settings_update_offline), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = {
-                // The browser opens the page; Kavach Vault itself sends nothing.
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO.latestReleasePageUrl)))
-                } catch (_: ActivityNotFoundException) {
-                }
-            }) { Text(stringResource(R.string.common_app_update_get_button)) }
+                OfflineUpdatesSection(BuildConfig.VERSION_NAME, onOpenStore = {
+                    // The browser opens the page; Kavach Vault itself sends nothing.
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(STORE_PAGE)))
+                    } catch (_: ActivityNotFoundException) {
+                    }
+                })
             }
 
             Divider()
