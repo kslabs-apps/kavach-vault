@@ -73,8 +73,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
-        // The Google Play build (the AAB): the release build without the GitHub "Get the new version"
-        // button, which Play does not allow (specs/google-play.md).
+        // The Google Play build (the AAB): the release build without the link to the KS Labs page,
+        // which Play does not allow (specs/google-play.md).
         create("play") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
@@ -110,6 +110,7 @@ ksp {
 dependencies {
     implementation(libs.ks.utility)
     implementation(libs.ks.utility.applock) // the lock; brings AndroidX Biometric
+    implementation(libs.ks.utility.app.update.ui) // only its offline section: no request, no permission
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
