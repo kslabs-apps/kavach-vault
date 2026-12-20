@@ -4,9 +4,14 @@ What changes for the people who use Kavach Vault, named KS Vault up to version 1
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+- **Check for updates** in Settings opens the app's page on KS Labs in your browser. The app itself still never goes online.
+
+## [1.5.0] - 2026-12-18
+
 - **New name: Kavach Vault** (कवच वॉल्ट in Hindi). Your notes, ID cards, tickets, password or pattern, settings and backup files stay as they are.
 - **Install this version once by hand.** Download it from the release page and open it on the phone: it installs over KS Vault. Do not uninstall KS Vault first, because that deletes the vault.
 - **The lock** now works the same way as in the other KS Labs apps. Your password or pattern and fingerprint or face unlock keep working.
 - **Choosing a password:** the box says from the start that it needs at least 6 characters, and turns red with the reason when a shorter one is tried.
-- **Check for updates** in Settings opens the app's page on KS Labs in your browser. The app itself still never goes online.
 - **Fingerprint and face unlock** open the vault more smoothly.
