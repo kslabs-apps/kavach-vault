@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import com.ks.vault.core.VaultRecord
 import java.nio.file.Files
 import org.junit.Test
 
@@ -40,5 +41,26 @@ class RenderTest {
         onNodeWithText("हिंदी").performClick()
         onNodeWithText("सेटिंग").assertIsDisplayed()
         check(settings.language == "hi" && settings.theme.storedValue == "dark")
+    }
+
+    @Test
+    fun loginPasswordIsMaskedByDefaultAndRevealsOnShow() = runComposeUiTest {
+        val dbFile = dir.resolve("vault.db")
+        val key = ByteArray(32) { 5 }
+        val store = VaultStore(RecordDatabase(dbFile, AesGcmRecordCipher(key)))
+        try {
+            val login = store.save(
+                VaultRecord(kind = VaultRecord.LOGIN, title = "Email", site = "mail.example", username = "asha", password = "hidden-value"),
+            )
+            setContent {
+                VaultHome(store, lock, Texts.translator("en"))
+            }
+            onNodeWithTag("item_${login.syncId}").performClick()
+            onNodeWithText("••••••••").assertIsDisplayed()
+            onNodeWithTag("togglePassword").performClick()
+            onNodeWithText("hidden-value").assertIsDisplayed()
+        } finally {
+            store.close()
+        }
     }
 }

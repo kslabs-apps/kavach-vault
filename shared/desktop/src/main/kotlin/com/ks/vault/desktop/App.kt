@@ -49,7 +49,11 @@ fun runVault() {
                     .pointerInput(Unit) {
                         awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); activity++ } }
                     },
-            ) { DesktopRoot(lock, settings, activity, locks) }
+            ) {
+                DesktopRoot(lock, settings, activity, locks) { key, text ->
+                    VaultHomeForKey(dir.resolve("data.db"), key, lock, text)
+                }
+            }
         }
     }
 }

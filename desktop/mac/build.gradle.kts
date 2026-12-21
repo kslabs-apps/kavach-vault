@@ -30,7 +30,7 @@ compose.desktop {
             packageName = appName
             packageVersion = installerVersion
             vendor = "KS-Suite"
-            modules("java.desktop", "jdk.unsupported")
+            modules("java.desktop", "java.sql", "jdk.unsupported")
             macOS {
                 bundleID = if (dev) "com.ks.vault.dev" else "com.ks.vault"
                 iconFile.set(project.file("packaging/icon.icns"))
