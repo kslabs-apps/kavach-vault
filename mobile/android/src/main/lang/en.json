@@ -143,6 +143,7 @@
   "settings.backupHint": "Nothing leaves the phone by itself. A backup is a file you save where you choose, locked with its own password, so you can restore it on a new phone.",
   "backup.title": "Back up to a file",
   "backup.intro": "Choose a backup password. It locks the file and is needed to restore it. It is not your vault's password or pattern, and it cannot be recovered.",
+  "backup.loginNote": "Logins open only in this version of Kavach Vault or newer. An older version restores everything else and shows a note in place of each login.",
   "backup.password": "Backup password",
   "backup.passwordAgain": "Backup password again",
   "backup.passwordTooShort": "Use at least {min} characters.",

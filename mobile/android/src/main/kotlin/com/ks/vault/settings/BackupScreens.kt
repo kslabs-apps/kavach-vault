@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,8 @@ fun BackupScreen(vault: VaultRepository, session: VaultSession, nav: Navigator) 
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<CharArray?>(null) }
+    var hasLogins by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { hasLogins = vault.hasLogins() }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val tooShort = stringResource(R.string.backup_password_too_short, BackupFormat.MIN_PASSWORD.toString())
@@ -127,6 +130,7 @@ fun BackupScreen(vault: VaultRepository, session: VaultSession, nav: Navigator) 
 
     BackupLayout(stringResource(R.string.backup_title), nav) {
         Text(stringResource(R.string.backup_intro), style = MaterialTheme.typography.bodyMedium)
+        if (hasLogins) Text(stringResource(R.string.backup_login_note), style = MaterialTheme.typography.bodySmall)
         if (busy) {
             CircularProgressIndicator()
             Text(stringResource(R.string.backup_working))

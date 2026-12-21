@@ -13,16 +13,26 @@ A backup is started by hand from Settings and saved where the user chooses (Andr
 
 The user types a **backup password** twice (at least 8 characters). It is not the vault's secret and is not stored. The file uses no Keystore key, so it can be restored on another phone.
 
-## Format (`.ksvault`, format 2)
+## Format (`.ksvault`, format 1)
 
 ```
-"KSVB" || format (1 byte) || PBKDF2 rounds (4 bytes) || salt (16 bytes) || chunked stream
+"KSVB" || format (1 byte, always 1) || PBKDF2 rounds (4 bytes) || salt (16 bytes) || chunked stream
 ```
 
 - Key: PBKDF2-HMAC-SHA256(backup password, salt, 600,000 rounds), 256 bits.
 - The stream is cut into 64 KiB chunks; each is `last flag (1) || length (4) || AES-256-GCM sealed chunk`, with `header || chunk number || last flag` as associated data. A changed, reordered, swapped or cut-off chunk fails, and so does data after the last chunk (`crypto/ChunkedStreams.kt`).
-- Inside: records of items (every field), then attachments with their bytes (a PDF before its page images), then earlier passwords, then an end mark (`backup/BackupFormat.kt`). Database ids are the old vault's; restoring gives new ones and keeps each `sync_id`.
-- Format 2 added the Login fields, `sync_id` and earlier passwords. Format 1 files still restore; a version of the app from before cannot read format 2.
+- Inside: the extras, then records of items, then attachments with their bytes (a PDF before its page images), then an end mark (`backup/BackupFormat.kt`). Database ids are the old vault's; restoring gives new ones and keeps each `sync_id`.
+- Files from 1.6.0 and earlier have no extras and still restore.
+
+## Version 1.6.0 opens newer files
+
+The released 1.6.0 refuses another format number, a new kind of record, a changed item and any byte after the end. So the format stays 1, and what it does not know is added where it looks away:
+
+- **Extras:** one attachment with item id -1, type `application/vnd.ks-vault.extras+json`, written first. 1.6.0 skips an attachment whose item the file does not hold. It holds JSON (`BackupExtras`): each `sync_id`, the fields of each login, and earlier passwords. Later versions only add keys.
+- **Logins:** written as a note with the login's title whose text says, in English and Hindi, that a newer version is needed. No site, user name or password is in it. The backup screen says so when the vault has logins.
+- **What is lost in 1.6.0:** logins and earlier passwords are not restored there, and a backup made by it afterwards holds only the placeholder notes. Keep the newer file.
+
+`released/BackupFormat160.kt` in the unit tests is the released reader, kept unchanged, and reads what the app writes now.
 
 ## Restoring
 

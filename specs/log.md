@@ -2,7 +2,7 @@
 
 * **Creation**: [CSV and JSON, and no duplicates](import-export.md) (D73): the Login entry with earlier passwords, plain CSV and JSON import and export, duplicate detection on import and restore, `sync_id` and `ops` (database version 2). New module `shared/core`. No new third-party dependency in the Android app.
 * **Creation**: [Desktop apps](desktop.md) (D73): first macOS and Windows apps (lock, encrypted store, Settings). Dependencies, desktop only: Compose Multiplatform 1.12.2 (Material 3 1.9.0) and kotlinx-coroutines 1.11.0 (Apache-2.0), the versions the suite already uses; `org.jetbrains.compose` and `org.jetbrains.kotlin.jvm` plugins; `compose.uiTest` for tests.
-* **Update**: [Backup file](backup.md): format 2 (logins, sync ids, earlier passwords); format 1 still restores; adding a backup skips what is already there.
+* **Update**: [Backup file](backup.md): still format 1, so 1.6.0 opens new files; logins, sync ids and earlier passwords travel where it does not look; adding a backup skips what is already there.
 * **Update**: [Constraints](constraints.md): a plain export is allowed only behind the lock secret and a warning; [Overview](overview.md): the platforms.
 
 # 2026-12-19

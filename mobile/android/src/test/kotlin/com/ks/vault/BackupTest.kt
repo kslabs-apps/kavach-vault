@@ -1,10 +1,14 @@
 package com.ks.vault
 
 import com.ks.vault.backup.BackupAttachment
-import com.ks.vault.backup.BackupHistory
+import com.ks.vault.backup.BackupFormat
 import com.ks.vault.backup.BackupReader
 import com.ks.vault.backup.BackupWriter
 import com.ks.vault.backup.WrongBackupPasswordException
+import com.ks.vault.core.BackupExtras
+import com.ks.vault.released.BackupAttachment as BackupAttachment160
+import com.ks.vault.released.BackupReader as BackupReader160
+import com.ks.vault.released.BackupWriter as BackupWriter160
 import com.ks.vault.crypto.Aead
 import com.ks.vault.crypto.DamagedStreamException
 import com.ks.vault.crypto.OpeningInputStream
@@ -113,32 +117,58 @@ class BackupTest {
         }
     }
 
-    @Test fun loginsSyncIdsAndEarlierPasswordsAreInTheFile() = runBlocking {
+    private fun newBackup(): ByteArray {
         val out = ByteArrayOutputStream()
-        val login = Item(id = 1, kind = ItemKind.LOGIN, title = "Mail", site = "mail.example", username = "asha", password = "new", syncId = "s-1")
         BackupWriter(out, "backup-pass".toCharArray(), rounds).use { w ->
-            w.item(login)
-            w.attachment(BackupAttachment(2, 1, null, 0, "a.png", "image/png", 5, "a-1"), byteArrayOf(1))
-            w.history(BackupHistory(1, "h-1", "old", 9))
+            w.extras(
+                BackupExtras(
+                    itemIds = mapOf(1L to "s-1", 5L to "s-5"),
+                    logins = mapOf(1L to BackupExtras.Login("mail.example", "asha", "n\"ew\\", "पहला\nsecond")),
+                    attachmentIds = mapOf(2L to "a-1"),
+                    history = listOf(BackupExtras.Earlier(1, "h-1", "old", 9)),
+                ),
+            )
+            w.item(Item(id = 1, kind = ItemKind.LOGIN, title = "Mail", site = "mail.example", username = "asha", password = "n\"ew\\", notes = "पहला\nsecond", syncId = "s-1"))
+            w.item(Item(id = 5, kind = ItemKind.NOTE, title = "Plain", notes = "kept", syncId = "s-5"))
+            w.attachment(BackupAttachment(2, 1, null, 0, "a.png", "image/png", 5), byteArrayOf(1))
         }
+        return out.toByteArray()
+    }
+
+    @Test fun loginsSyncIdsAndEarlierPasswordsAreInTheFile() = runBlocking {
         val items = mutableListOf<Item>()
         val atts = mutableListOf<String>()
         val history = mutableListOf<String>()
-        BackupReader(ByteArrayInputStream(out.toByteArray()), "backup-pass".toCharArray()).use { r ->
+        BackupReader(ByteArrayInputStream(newBackup()), "backup-pass".toCharArray()).use { r ->
             r.read({ items += it }, { a, _ -> atts += a.syncId }, { history += "${it.itemId} ${it.syncId} ${it.password} ${it.changedAt}" })
         }
-        assertEquals(listOf(login), items)
+        assertEquals(listOf(ItemKind.LOGIN, ItemKind.NOTE), items.map { it.kind })
+        assertEquals(listOf("s-1", "s-5"), items.map { it.syncId })
+        assertEquals(listOf("mail.example", "asha", "n\"ew\\", "पहला\nsecond"), items[0].run { listOf(site, username, password, notes) })
         assertEquals(listOf("a-1"), atts)
         assertEquals(listOf("1 h-1 old 9"), history)
     }
 
-    @Test fun aFormat1BackupStillReads() = runBlocking {
-        val out = ByteArrayOutputStream()
-        BackupWriter(out, "backup-pass".toCharArray(), rounds, format = 1).use { w ->
-            w.item(Item(id = 7, kind = ItemKind.NOTE, title = "Old"))
-            w.attachment(BackupAttachment(3, 7, null, 0, "a.png", "image/png", 5), byteArrayOf(1))
+    /** As 1.6.0 restores: an attachment of an item the file does not hold is passed over. */
+    @Test fun theReleasedVersionStillOpensANewBackup() = runBlocking {
+        val items = mutableListOf<Item>()
+        val atts = mutableListOf<String>()
+        BackupReader160(ByteArrayInputStream(newBackup()), "backup-pass".toCharArray()).use { r ->
+            r.read({ items += it }, { a, _ -> if (items.any { it.id == a.itemId }) atts += a.name })
         }
-        assertEquals(1, out.toByteArray()[4].toInt())
+        assertEquals(listOf(ItemKind.NOTE, ItemKind.NOTE), items.map { it.kind })
+        assertEquals(listOf("Mail", "Plain"), items.map { it.title })
+        assertEquals(BackupFormat.LOGIN_PLACEHOLDER, items[0].notes)
+        assertEquals("kept", items[1].notes)
+        assertEquals(listOf("a.png"), atts)
+    }
+
+    @Test fun aBackupFromTheReleasedVersionStillRestores() = runBlocking {
+        val out = ByteArrayOutputStream()
+        BackupWriter160(out, "backup-pass".toCharArray(), rounds).use { w ->
+            w.item(Item(id = 7, kind = ItemKind.NOTE, title = "Old"))
+            w.attachment(BackupAttachment160(3, 7, null, 0, "a.png", "image/png", 5), byteArrayOf(1))
+        }
         val items = mutableListOf<Item>()
         val atts = mutableListOf<String>()
         BackupReader(ByteArrayInputStream(out.toByteArray()), "backup-pass".toCharArray()).use { r ->

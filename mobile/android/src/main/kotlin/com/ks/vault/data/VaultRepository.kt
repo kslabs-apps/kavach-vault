@@ -2,9 +2,9 @@ package com.ks.vault.data
 
 import androidx.room.withTransaction
 import com.ks.vault.backup.BackupAttachment
-import com.ks.vault.backup.BackupHistory
 import com.ks.vault.backup.BackupReader
 import com.ks.vault.backup.BackupWriter
+import com.ks.vault.core.BackupExtras
 import com.ks.vault.core.Decision
 import com.ks.vault.core.DedupPlanner
 import com.ks.vault.core.ImportCounts
@@ -131,13 +131,23 @@ class VaultRepository(private val db: VaultDatabase, private val files: FileCiph
     suspend fun backup(out: OutputStream, password: CharArray): Int = withContext(Dispatchers.IO) {
         val items = dao.allItems()
         BackupWriter(out, password).use { w ->
+            val attachments = dao.allAttachments()
+            w.extras(
+                BackupExtras(
+                    itemIds = items.associate { it.id to it.syncId },
+                    logins = items.filter { it.kind == ItemKind.LOGIN }
+                        .associate { it.id to BackupExtras.Login(it.site, it.username, it.password, it.notes) },
+                    attachmentIds = attachments.associate { it.id to it.syncId },
+                    history = dao.allPasswordHistory()
+                        .map { BackupExtras.Earlier(it.itemId, it.syncId, it.password, it.changedAt) },
+                ),
+            )
             items.forEach(w::item)
-            dao.allAttachments().forEach { a ->
+            attachments.forEach { a ->
                 val bytes = files.read(a.fileName, a.fileKey)
-                w.attachment(BackupAttachment(a.id, a.itemId, a.parentId, a.page, a.name, a.mime, a.createdAt, a.syncId), bytes)
+                w.attachment(BackupAttachment(a.id, a.itemId, a.parentId, a.page, a.name, a.mime, a.createdAt), bytes)
                 bytes.fill(0)
             }
-            dao.allPasswordHistory().forEach { w.history(BackupHistory(it.itemId, it.syncId, it.password, it.changedAt)) }
         }
         items.size
     }
@@ -277,6 +287,8 @@ class VaultRepository(private val db: VaultDatabase, private val files: FileCiph
     }
 
     suspend fun itemCount(): Int = dao.itemCount()
+
+    suspend fun hasLogins(): Boolean = dao.allItems().any { it.kind == ItemKind.LOGIN }
 
     /** The expiry dates of every ID card, as they change. */
     fun expiryDays(): Flow<List<Long>> = dao.expiryDays()
