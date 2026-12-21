@@ -30,3 +30,12 @@ A desktop database with SQLite's `UNIQUE` needs a new dependency ([Dependencies]
 ## Tests
 
 `LockTest` (key, wrong tries and waits, another computer, pattern), `RenderTest` (headless: set up, lock, Settings drop-downs in Hindi). On real machines (not yet done): Keychain and DPAPI, the packaged apps, window sizes and scaling.
+
+## Dependency awaiting the owner's approval
+
+Not added. Versions are the latest on Maven Central on 2026-12-22.
+
+| Candidate | Version | For |
+|---|---|---|
+| `io.github.willena:sqlite-jdbc` | 3.53.4.0 | encrypted SQLite on desktop (SQLite3 Multiple Ciphers); check its licence and SQLCipher compatibility before adding |
+| `org.xerial:sqlite-jdbc` | 3.55.0.0 | plain SQLite; only if records stay sealed by the app's own encryption |
