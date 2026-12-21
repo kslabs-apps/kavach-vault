@@ -3,6 +3,7 @@ package com.ks.vault.data
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,8 @@ interface VaultDao {
                OR idNumber LIKE :like ESCAPE '\' OR idName LIKE :like ESCAPE '\'
                OR fromPlace LIKE :like ESCAPE '\' OR toPlace LIKE :like ESCAPE '\'
                OR bookingRef LIKE :like ESCAPE '\' OR seat LIKE :like ESCAPE '\'
-               OR travelTime LIKE :like ESCAPE '\')
+               OR travelTime LIKE :like ESCAPE '\'
+               OR site LIKE :like ESCAPE '\' OR username LIKE :like ESCAPE '\')
         ORDER BY pinned DESC, updatedAt DESC, id DESC
         """,
     )
@@ -79,6 +81,26 @@ interface VaultDao {
 
     @Insert
     suspend fun insert(attachment: Attachment): Long
+
+    @Query("SELECT * FROM items WHERE kind = 'LOGIN' ORDER BY updatedAt DESC")
+    suspend fun logins(): List<Item>
+
+    @Query("SELECT * FROM password_history WHERE itemId = :itemId ORDER BY changedAt DESC, id DESC")
+    fun passwordHistory(itemId: Long): Flow<List<PasswordHistory>>
+
+    @Query("SELECT * FROM password_history ORDER BY id")
+    suspend fun allPasswordHistory(): List<PasswordHistory>
+
+    /** INSERT OR IGNORE: the same earlier password, restored again, is not added twice. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(history: PasswordHistory): Long
+
+    /** INSERT OR IGNORE: the same change applied again does nothing. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(op: Op): Long
+
+    @Query("SELECT COUNT(*) FROM ops")
+    suspend fun opCount(): Int
 
     @Query("DELETE FROM attachments WHERE id = :id")
     suspend fun deleteAttachment(id: Long)

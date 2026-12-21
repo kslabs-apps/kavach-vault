@@ -62,6 +62,8 @@ import com.ks.vault.ui.Navigator
 import com.ks.vault.ui.Route
 import com.ks.vault.ui.formatDay
 import com.ks.vault.ui.label
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -76,6 +78,8 @@ fun ItemDetailScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
     var confirmShare by remember { mutableStateOf(false) }
     val shareTitle = stringResource(R.string.share_out_title)
     var importing by remember { mutableStateOf(false) }
+    val history by remember(id) { vault.passwordHistory(id) }.collectAsState(initial = emptyList())
+    var showHistory by remember(id) { mutableStateOf(false) }
 
     val errorTooLarge = stringResource(R.string.attach_too_large, AttachmentImport.MAX_MB.toString())
     val errorUnsupported = stringResource(R.string.attach_unsupported)
@@ -140,6 +144,20 @@ fun ItemDetailScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
             Text(current.kind.label(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(8.dp))
             fields(current).forEach { (label, value) -> FieldRow(label, value) { Clipboard.copySensitive(context, value) } }
+            current.password?.takeIf { it.isNotEmpty() }?.let { password ->
+                SecretRow(stringResource(R.string.field_password), password) { Clipboard.copySensitive(context, password) }
+            }
+            if (history.isNotEmpty()) {
+                TextButton(onClick = { showHistory = !showHistory }, modifier = Modifier.testTag("history")) {
+                    Text(stringResource(R.string.item_history, history.size.toString()))
+                }
+                if (showHistory) {
+                    history.forEach { old ->
+                        val day = formatDay(Instant.ofEpochMilli(old.changedAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay())
+                        SecretRow(stringResource(R.string.item_history_until, day), old.password) { Clipboard.copySensitive(context, old.password) }
+                    }
+                }
+            }
             if (current.notes.isNotBlank()) {
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.field_notes), style = MaterialTheme.typography.labelMedium)
@@ -177,7 +195,8 @@ fun ItemDetailScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
     }
 
     if (confirmShare && current != null) {
-        val text = (listOf(current.title) + fields(current).map { (l, v) -> "$l: $v" } + listOfNotNull(current.notes.takeIf { it.isNotBlank() }))
+        val password = current.password?.takeIf { it.isNotEmpty() }?.let { "${stringResource(R.string.field_password)}: $it" }
+        val text = (listOf(current.title) + fields(current).map { (l, v) -> "$l: $v" } + listOfNotNull(password, current.notes.takeIf { it.isNotBlank() }))
             .joinToString("\n")
         AlertDialog(
             onDismissRequest = { confirmShare = false },
@@ -223,6 +242,20 @@ private fun FieldRow(label: String, value: String, onCopy: () -> Unit) {
     }
 }
 
+/** A password: dots until the user asks to see it. */
+@Composable
+private fun SecretRow(label: String, value: String, onCopy: () -> Unit) {
+    var shown by remember(value) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(if (shown) value else "••••••••", style = MaterialTheme.typography.bodyLarge)
+        }
+        TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.field_hide else R.string.field_show)) }
+        TextButton(onClick = onCopy) { Text(stringResource(R.string.common_copy)) }
+    }
+}
+
 /** The filled-in fields of an item, as label and value. */
 @Composable
 private fun fields(item: Item): List<Pair<String, String>> {
@@ -230,6 +263,10 @@ private fun fields(item: Item): List<Pair<String, String>> {
     fun add(label: String, value: String?) { if (!value.isNullOrBlank()) out += label to value }
     when (item.kind) {
         ItemKind.NOTE -> Unit
+        ItemKind.LOGIN -> {
+            add(stringResource(R.string.field_site), item.site)
+            add(stringResource(R.string.field_username), item.username)
+        }
         ItemKind.ID_CARD -> {
             add(stringResource(R.string.field_id_type), item.idType?.label())
             add(stringResource(R.string.field_id_number), item.idNumber)

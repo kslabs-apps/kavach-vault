@@ -1,6 +1,7 @@
 package com.ks.vault
 
 import com.ks.vault.backup.BackupAttachment
+import com.ks.vault.backup.BackupHistory
 import com.ks.vault.backup.BackupReader
 import com.ks.vault.backup.BackupWriter
 import com.ks.vault.backup.WrongBackupPasswordException
@@ -110,5 +111,41 @@ class BackupTest {
             } catch (_: DamagedStreamException) {
             }
         }
+    }
+
+    @Test fun loginsSyncIdsAndEarlierPasswordsAreInTheFile() = runBlocking {
+        val out = ByteArrayOutputStream()
+        val login = Item(id = 1, kind = ItemKind.LOGIN, title = "Mail", site = "mail.example", username = "asha", password = "new", syncId = "s-1")
+        BackupWriter(out, "backup-pass".toCharArray(), rounds).use { w ->
+            w.item(login)
+            w.attachment(BackupAttachment(2, 1, null, 0, "a.png", "image/png", 5, "a-1"), byteArrayOf(1))
+            w.history(BackupHistory(1, "h-1", "old", 9))
+        }
+        val items = mutableListOf<Item>()
+        val atts = mutableListOf<String>()
+        val history = mutableListOf<String>()
+        BackupReader(ByteArrayInputStream(out.toByteArray()), "backup-pass".toCharArray()).use { r ->
+            r.read({ items += it }, { a, _ -> atts += a.syncId }, { history += "${it.itemId} ${it.syncId} ${it.password} ${it.changedAt}" })
+        }
+        assertEquals(listOf(login), items)
+        assertEquals(listOf("a-1"), atts)
+        assertEquals(listOf("1 h-1 old 9"), history)
+    }
+
+    @Test fun aFormat1BackupStillReads() = runBlocking {
+        val out = ByteArrayOutputStream()
+        BackupWriter(out, "backup-pass".toCharArray(), rounds, format = 1).use { w ->
+            w.item(Item(id = 7, kind = ItemKind.NOTE, title = "Old"))
+            w.attachment(BackupAttachment(3, 7, null, 0, "a.png", "image/png", 5), byteArrayOf(1))
+        }
+        assertEquals(1, out.toByteArray()[4].toInt())
+        val items = mutableListOf<Item>()
+        val atts = mutableListOf<String>()
+        BackupReader(ByteArrayInputStream(out.toByteArray()), "backup-pass".toCharArray()).use { r ->
+            r.read({ items += it }, { a, _ -> atts += a.syncId })
+        }
+        assertEquals("Old", items.single().title)
+        assertEquals("", items.single().syncId)
+        assertEquals(listOf(""), atts)
     }
 }

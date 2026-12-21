@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ks.vault.R
 import com.ks.vault.auth.VaultSession
+import com.ks.vault.core.SaveLock
 import com.ks.vault.data.Item
 import com.ks.vault.data.ItemKind
 import com.ks.vault.data.VaultRepository
@@ -67,6 +68,7 @@ fun SaveSharedScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
     var title by remember(firstName) { mutableStateOf(firstName) }
     var busy by remember { mutableStateOf(false) }
     var failedCount by remember { mutableStateOf(0) }
+    val saving = remember { SaveLock() }
 
     fun close() {
         session.clearShared()
@@ -109,6 +111,7 @@ fun SaveSharedScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
             } else {
                 Button(
                     onClick = {
+                        if (!saving.tryLock()) return@Button
                         busy = true
                         val files = uris
                         scope.launch {
@@ -120,6 +123,7 @@ fun SaveSharedScreen(vault: VaultRepository, nav: Navigator, session: VaultSessi
                                 // Nothing could be read: no empty item is left behind; the error stays on screen.
                                 vault.delete(item.copy(id = id))
                                 failedCount = failed
+                                saving.release()
                                 return@launch
                             }
                             session.clearShared()

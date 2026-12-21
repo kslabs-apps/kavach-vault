@@ -13,6 +13,13 @@ java {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
-    implementation(libs.ks.utility)
+    implementation(libs.ks.utility.json)
     testImplementation(libs.junit)
+}
+
+// The migration test builds the old database from the exported Room schemas with /usr/bin/sqlite3.
+tasks.test {
+    val schemas = rootProject.file("mobile/android/schemas")
+    inputs.dir(schemas)
+    systemProperty("vault.schemas", schemas.path)
 }

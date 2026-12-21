@@ -63,6 +63,7 @@ compose-mp-foundation = { module = "org.jetbrains.compose.foundation:foundation"
 compose-mp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-mp-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatformMaterial3" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+ks-utility-json = { module = "com.ks:utility-json" }
 ks-utility-lang = { module = "com.ks:utility-lang" }
 ks-utility-theme = { module = "com.ks:utility-theme" }
 

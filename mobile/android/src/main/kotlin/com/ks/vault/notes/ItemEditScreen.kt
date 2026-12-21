@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,8 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ks.vault.R
+import com.ks.vault.core.SaveLock
 import com.ks.vault.data.IdType
 import com.ks.vault.data.Item
 import com.ks.vault.data.ItemKind
@@ -63,6 +69,27 @@ fun ItemEditScreen(vault: VaultRepository, nav: Navigator, id: Long?, kind: Item
     var loaded by remember { mutableStateOf(id == null) }
     var draft by remember { mutableStateOf(Item(kind = kind, title = "")) }
     var titleMissing by remember { mutableStateOf(false) }
+    // A double tap saves once: the lock stays held, because a successful save leaves the screen.
+    val saving = remember { SaveLock() }
+    var showPassword by remember { mutableStateOf(false) }
+    var existing by remember { mutableStateOf<Item?>(null) }
+
+    fun store(write: suspend () -> Long) {
+        if (!saving.tryLock()) return
+        scope.launch {
+            try {
+                val saved = write()
+                if (id == null) nav.replace(Route.Detail(saved)) else nav.back()
+            } catch (e: Exception) {
+                saving.release()
+                throw e
+            }
+        }
+    }
+
+    LaunchedEffect(draft.site, draft.username, draft.title) {
+        existing = if (id == null && kind == ItemKind.LOGIN) vault.matchingLogin(draft) else null
+    }
 
     LaunchedEffect(id) {
         if (id != null) {
@@ -89,10 +116,7 @@ fun ItemEditScreen(vault: VaultRepository, nav: Navigator, id: Long?, kind: Item
                                 titleMissing = true
                                 return@TextButton
                             }
-                            scope.launch {
-                                val saved = vault.save(d)
-                                if (id == null) nav.replace(Route.Detail(saved)) else nav.back()
-                            }
+                            store { vault.save(d) }
                         },
                         modifier = Modifier.testTag("save"),
                     ) { Text(stringResource(R.string.common_save)) }
@@ -114,6 +138,35 @@ fun ItemEditScreen(vault: VaultRepository, nav: Navigator, id: Long?, kind: Item
             )
             when (kind) {
                 ItemKind.NOTE -> Unit
+                ItemKind.LOGIN -> {
+                    Field(stringResource(R.string.field_site), draft.site.orEmpty(), { draft = draft.copy(site = it) }, tag = "site", plain = KeyboardType.Uri)
+                    Field(stringResource(R.string.field_username), draft.username.orEmpty(), { draft = draft.copy(username = it) }, tag = "username", plain = KeyboardType.Email)
+                    OutlinedTextField(
+                        value = draft.password.orEmpty(),
+                        onValueChange = { draft = draft.copy(password = it) },
+                        label = { Text(stringResource(R.string.field_password)) },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        trailingIcon = {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(stringResource(if (showPassword) R.string.field_hide else R.string.field_show))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("loginPassword"),
+                    )
+                    existing?.let { match ->
+                        Card(Modifier.fillMaxWidth().testTag("existingLogin")) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(R.string.edit_exists, match.title))
+                                Button(
+                                    onClick = { store { vault.updateLogin(match, draft) } },
+                                    modifier = Modifier.testTag("updateExisting"),
+                                ) { Text(stringResource(R.string.edit_update_existing)) }
+                            }
+                        }
+                    }
+                }
                 ItemKind.ID_CARD -> {
                     Label(stringResource(R.string.field_id_type))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,6 +224,8 @@ private fun Field(
     tag: String? = null,
     hint: String? = null,
     capitalize: Boolean = false,
+    /** Set for text typed as it is: no capitals. */
+    plain: KeyboardType? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -180,10 +235,14 @@ private fun Field(
         singleLine = true,
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        keyboardOptions = KeyboardOptions(
-            capitalization = if (capitalize) KeyboardCapitalization.Words else KeyboardCapitalization.Characters,
-            autoCorrectEnabled = false,
-        ),
+        keyboardOptions = if (plain != null) {
+            KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = plain, autoCorrectEnabled = false)
+        } else {
+            KeyboardOptions(
+                capitalization = if (capitalize) KeyboardCapitalization.Words else KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+            )
+        },
         modifier = Modifier.fillMaxWidth().let { if (tag != null) it.testTag(tag) else it },
     )
 }

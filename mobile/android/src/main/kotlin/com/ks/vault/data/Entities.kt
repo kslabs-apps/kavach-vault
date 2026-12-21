@@ -1,11 +1,13 @@
 package com.ks.vault.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.ks.vault.core.newId
 
-enum class ItemKind { NOTE, ID_CARD, TICKET }
+enum class ItemKind { NOTE, ID_CARD, TICKET, LOGIN }
 
 /** Kinds of ID card. Stored by name; shown through the language files. */
 enum class IdType { AADHAAR, PAN, PASSPORT, DRIVING_LICENCE, VOTER_ID, OTHER }
@@ -14,10 +16,10 @@ enum class IdType { AADHAAR, PAN, PASSPORT, DRIVING_LICENCE, VOTER_ID, OTHER }
 enum class TicketType { TRAIN, FLIGHT, BUS, EVENT, OTHER }
 
 /**
- * One thing in the vault: a note, an ID card or a ticket. The fields of the other kinds stay null.
+ * One thing in the vault: a note, an ID card, a ticket or a login. The fields of the other kinds stay null.
  * Dates are days since 1970-01-01 (`LocalDate.toEpochDay`).
  */
-@Entity(tableName = "items", indices = [Index("kind"), Index("updatedAt")])
+@Entity(tableName = "items", indices = [Index("kind"), Index("updatedAt"), Index("sync_id", unique = true)])
 data class Item(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val kind: ItemKind,
@@ -40,6 +42,35 @@ data class Item(
     val travelTime: String? = null,
     val bookingRef: String? = null,
     val seat: String? = null,
+    // Login
+    val site: String? = null,
+    val username: String? = null,
+    val password: String? = null,
+    /** Permanent: the same entry on another device, or in a backup, has the same one. */
+    @ColumnInfo(name = "sync_id") val syncId: String = newId(),
+)
+
+/** A password a login had before; kept so a change never loses one. */
+@Entity(
+    tableName = "password_history",
+    foreignKeys = [ForeignKey(entity = Item::class, parentColumns = ["id"], childColumns = ["itemId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("itemId"), Index("sync_id", unique = true)],
+)
+data class PasswordHistory(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "sync_id") val syncId: String = newId(),
+    val itemId: Long,
+    val password: String,
+    val changedAt: Long,
+)
+
+/** One change, for the later sync (com.ks.vault.core.OpType). A change that arrives twice is ignored. */
+@Entity(tableName = "ops")
+data class Op(
+    @PrimaryKey @ColumnInfo(name = "op_id") val opId: String = newId(),
+    @ColumnInfo(name = "sync_id") val syncId: String,
+    val type: String,
+    val at: Long,
 )
 
 /**
@@ -53,7 +84,7 @@ data class Item(
         ForeignKey(entity = Item::class, parentColumns = ["id"], childColumns = ["itemId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["parentId"], onDelete = ForeignKey.CASCADE),
     ],
-    indices = [Index("itemId"), Index("parentId")],
+    indices = [Index("itemId"), Index("parentId"), Index("sync_id", unique = true)],
 )
 class Attachment(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -66,6 +97,7 @@ class Attachment(
     val fileName: String,
     val fileKey: ByteArray,
     val createdAt: Long = 0,
+    @ColumnInfo(name = "sync_id") val syncId: String = newId(),
 ) {
     val isPdf: Boolean get() = mime == "application/pdf"
     val isImage: Boolean get() = mime.startsWith("image/")

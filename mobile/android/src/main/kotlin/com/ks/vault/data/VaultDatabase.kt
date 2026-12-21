@@ -4,14 +4,21 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ks.vault.core.Migrations
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [Item::class, Attachment::class], version = 1, exportSchema = true)
+@Database(entities = [Item::class, Attachment::class, PasswordHistory::class, Op::class], version = 2, exportSchema = true)
 abstract class VaultDatabase : RoomDatabase() {
     abstract fun dao(): VaultDao
 
     companion object {
         const val NAME = "vault.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) = Migrations.V1_TO_2.forEach(db::execSQL)
+        }
 
         init {
             System.loadLibrary("sqlcipher")
@@ -26,6 +33,7 @@ abstract class VaultDatabase : RoomDatabase() {
             val passphrase = "x'$hex'".toByteArray(Charsets.US_ASCII)
             val db = Room.databaseBuilder(context, VaultDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .addMigrations(MIGRATION_1_2)
                 .build()
             // Open it now, so a wrong key fails here and not on the first query.
             db.openHelper.writableDatabase

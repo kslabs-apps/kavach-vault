@@ -108,6 +108,7 @@ class KeystoreAndDatabaseTest {
         assertEquals(1, other.itemCount())
         // Add keeps what is there; the PDF and its page come back, encrypted again with new keys.
         assertEquals(1, other.restore(java.io.ByteArrayInputStream(file), "backup-pass".toCharArray(), replace = false))
+        assertEquals(0, other.restore(java.io.ByteArrayInputStream(file), "backup-pass".toCharArray(), replace = false))
         assertEquals(2, other.itemCount())
         val restored = other.items(null, "4521367890").first().single()
         val pdf = other.attachments(restored.id).first().single()
