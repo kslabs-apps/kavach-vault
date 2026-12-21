@@ -12,7 +12,7 @@ A private, fully offline vault and notekeeper protected by pattern/password auth
 
 | | |
 |---|---|
-| **Platform** | Android |
+| **Platform** | Android; macOS and Windows in progress ([Desktop apps](desktop.md)) |
 | **Tech stack** | Kotlin, Jetpack Compose, Room + SQLCipher, Android Keystore, BiometricPrompt |
 
 ## Stack

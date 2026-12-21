@@ -35,6 +35,8 @@ Screenshots of the app are black (`FLAG_SECURE`); read the screen with `adb shel
 ./gradlew assembleDebug
 ./gradlew installDebug
 ./gradlew testDebugUnitTest             # crypto + auth unit tests must pass
+./gradlew :shared:core:test :shared:desktop:check   # duplicates, CSV/JSON, migration; desktop lock and render tests
+./gradlew :desktop:mac:createDistributable          # local packaging check (never a CI DEV build)
 ./gradlew connectedDebugAndroidTest     # Keystore behaviour needs a real device / emulator
 ./gradlew lintDebug
 ./gradlew checkReleaseNoNetwork            # fails if the merged release manifest asks for network access (also part of check, assemble and bundle)
@@ -53,9 +55,9 @@ adb shell monkey -p com.ks.vault.dev -c android.intent.category.LAUNCHER 1   # o
 
 ## Platform folders
 - Every KS-Suite app repo has the same top-level platform folders: `tv/google-tv/`, `desktop/mac/`, `desktop/windows/`, `mobile/android/` and `mobile/ios/`. All five exist in every app repo, whether or not the app supports that platform yet.
-- This app targets `mobile/android`. The other folders are empty on purpose (a `.gitkeep` only): they mark where that platform's code would go, not missing work. Do not add code for a platform that is not a target without the owner asking.
-- Three layers, narrowest first: a platform folder holds code for one platform of this app; `shared/` in the repository root holds code used by two or more platforms of this app, written once and never copied between platform folders; `ks-utility` holds generic code used by several apps. This app has one target, so it has no `shared/` folder.
-- The app module is in `mobile/android/` (Gradle path `:mobile:android`).
+- This app targets `mobile/android`, and since D73 `desktop/mac` and `desktop/windows` ([Desktop apps](specs/desktop.md)). The other folders are empty on purpose (a `.gitkeep` only): they mark where that platform's code would go, not missing work. Do not add code for a platform that is not a target without the owner asking.
+- Three layers, narrowest first: a platform folder holds code for one platform of this app; `shared/` in the repository root holds code used by two or more platforms of this app, written once and never copied between platform folders; `ks-utility` holds generic code used by several apps. Here `shared/core` is plain Kotlin used by all three apps and `shared/desktop` is what the two desktop apps share.
+- The app modules are `:mobile:android`, `:desktop:mac` and `:desktop:windows`.
 - Never rename, merge or remove these folders, and never add another top-level platform folder; the layout is a suite-wide rule.
 
 ## Shared code (`ks-utility`)
