@@ -1,8 +1,8 @@
-@file:OptIn(com.ks.utility.json.KsUtilityInternal::class)
+@file:OptIn(com.ks.vault.core.json.KsUtilityInternal::class)
 
 package com.ks.vault.core
 
-import com.ks.utility.json.Json
+import com.ks.vault.core.json.Json
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
