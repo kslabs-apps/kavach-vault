@@ -143,6 +143,7 @@
   "settings.backupHint": "Nothing leaves the phone by itself. A backup is a file you save where you choose, locked with its own password, so you can restore it on a new phone.",
   "backup.title": "Back up to a file",
   "backup.intro": "Choose a backup password. It locks the file and is needed to restore it. It is not your vault's password or pattern, and it cannot be recovered.",
+  "backup.loginNote": "Logins open only in this version of Kavach Vault or newer. An older version restores everything else and shows a note in place of each login.",
   "backup.password": "Backup password",
   "backup.passwordAgain": "Backup password again",
   "backup.passwordTooShort": "Use at least {min} characters.",
@@ -173,5 +174,38 @@
   "settings.about": "About",
   "settings.aboutText": "Everything is encrypted on this phone and nothing is ever sent anywhere: the app has no internet access and is left out of cloud backups. It cannot protect against a phone that is rooted or infected, someone who watches you unlock it, or someone who knows your password or pattern.",
   "change.current": "Enter your current password or pattern",
-  "change.new": "Choose the new one"
+  "change.new": "Choose the new one",
+  "kind.login": "Login",
+  "field.site": "Website or app",
+  "field.username": "User name",
+  "field.password": "Password",
+  "field.show": "Show",
+  "field.hide": "Hide",
+  "edit.exists": "A login for this site and user name already exists: {title}",
+  "edit.updateExisting": "Update existing entry",
+  "item.history": "Earlier passwords ({count})",
+  "item.historyUntil": "Used until {date}",
+  "settings.exchangeHint": "CSV and JSON files move entries to or from other apps. They are not encrypted.",
+  "export.title": "Export CSV or JSON",
+  "export.warning": "This file is not encrypted. Anyone who gets it can read every password, ID number and note in it. Delete it as soon as you have used it. To keep a copy safe, use the backup instead. Photos, files and earlier passwords are not in it.",
+  "export.confirm": "To continue, enter your vault password or pattern.",
+  "export.choose": "Choose where to save",
+  "export.done": {
+    "one": "Exported {count} item. Delete the file once you have used it.",
+    "other": "Exported {count} items. Delete the file once you have used it."
+  },
+  "export.failed": "The file could not be saved.",
+  "import.title": "Import CSV or JSON",
+  "import.intro": "Choose a CSV or JSON file from Kavach Vault, a browser or another password app. You see what will change before anything is saved.",
+  "import.choose": "Choose the file",
+  "import.preview": "New: {added}. Duplicates skipped: {duplicates}.",
+  "import.conflicts": {
+    "one": "{count} login has a different password for the same site and user name.",
+    "other": "{count} logins have a different password for the same site and user name."
+  },
+  "import.keep": "Keep existing",
+  "import.update": "Update existing",
+  "import.confirm": "Import",
+  "import.done": "Added: {added}. Duplicates skipped: {duplicates}. Updated: {updated}.",
+  "import.unreadable": "This file could not be read. Nothing was changed."
 }

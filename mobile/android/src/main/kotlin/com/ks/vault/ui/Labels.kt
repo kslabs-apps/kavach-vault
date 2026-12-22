@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -21,6 +22,7 @@ fun ItemKind.icon(): ImageVector = when (this) {
     ItemKind.NOTE -> Icons.Filled.Create
     ItemKind.ID_CARD -> Icons.Filled.AccountBox
     ItemKind.TICKET -> Icons.Filled.DateRange
+    ItemKind.LOGIN -> Icons.Filled.Lock
 }
 
 @Composable
@@ -29,6 +31,7 @@ fun ItemKind.label(): String = stringResource(
         ItemKind.NOTE -> R.string.kind_note
         ItemKind.ID_CARD -> R.string.kind_id_card
         ItemKind.TICKET -> R.string.kind_ticket
+        ItemKind.LOGIN -> R.string.kind_login
     },
 )
 
@@ -62,6 +65,7 @@ fun formatDay(epochDay: Long, locale: Locale = Locale.getDefault()): String =
 /** The second line of an item in the list. */
 @Composable
 fun Item.summary(): String = when (kind) {
+    ItemKind.LOGIN -> listOfNotNull(username?.takeIf { it.isNotBlank() }, site?.takeIf { it.isNotBlank() }).joinToString(" · ")
     ItemKind.NOTE -> notes.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     ItemKind.ID_CARD -> listOfNotNull(idType?.label(), idNumber?.takeIf { it.isNotBlank() }).joinToString(" · ")
     ItemKind.TICKET -> listOfNotNull(

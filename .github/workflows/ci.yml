@@ -44,4 +44,4 @@ jobs:
       # The tasks of ks-utility-bump.yml's `test:` plus the manifest check that no network
       # permission crept in (specs/constraints.md).
       - name: Unit tests, language files and no-network check
-        run: ./gradlew --no-daemon :mobile:android:testDebugUnitTest :mobile:android:checkLanguageFiles :mobile:android:checkDebugNoNetwork
+        run: ./gradlew --no-daemon :shared:core:test :mobile:android:testDebugUnitTest :mobile:android:checkLanguageFiles :mobile:android:checkDebugNoNetwork

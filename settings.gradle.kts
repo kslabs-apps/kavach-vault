@@ -23,5 +23,8 @@ includeBuild("ks-utility/kotlin/utility-applock-android")
 // The shared "Updates" section of Settings, in its form for an app that never goes online (com.ks:utility-app-update-ui).
 includeBuild("ks-utility/kotlin/utility-app-update-ui")
 
-// Kavach Vault is a phone-only app: its one module is in mobile/android.
+// The phone app, and the desktop apps (D73): shared/core is plain Kotlin used by all three, shared/desktop
+// the interface and lock both desktop apps use, and desktop/mac and desktop/windows their entry points.
 include(":mobile:android")
+include(":shared:core", ":shared:desktop")
+include(":desktop:mac", ":desktop:windows")

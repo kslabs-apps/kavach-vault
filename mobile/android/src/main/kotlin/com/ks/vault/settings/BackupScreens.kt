@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.ks.vault.core.ImportCounts
+import com.ks.vault.core.SaveLock
 import com.ks.vault.R
 import com.ks.vault.auth.VaultSession
 import com.ks.vault.backup.BackupFormat
@@ -53,7 +56,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BackupLayout(title: String, nav: Navigator, content: @Composable () -> Unit) {
+internal fun BackupLayout(title: String, nav: Navigator, content: @Composable () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -94,6 +97,8 @@ fun BackupScreen(vault: VaultRepository, session: VaultSession, nav: Navigator) 
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<CharArray?>(null) }
+    var hasLogins by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { hasLogins = vault.hasLogins() }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val tooShort = stringResource(R.string.backup_password_too_short, BackupFormat.MIN_PASSWORD.toString())
@@ -125,6 +130,7 @@ fun BackupScreen(vault: VaultRepository, session: VaultSession, nav: Navigator) 
 
     BackupLayout(stringResource(R.string.backup_title), nav) {
         Text(stringResource(R.string.backup_intro), style = MaterialTheme.typography.bodyMedium)
+        if (hasLogins) Text(stringResource(R.string.backup_login_note), style = MaterialTheme.typography.bodySmall)
         if (busy) {
             CircularProgressIndicator()
             Text(stringResource(R.string.backup_working))
@@ -133,6 +139,7 @@ fun BackupScreen(vault: VaultRepository, session: VaultSession, nav: Navigator) 
         PasswordField(stringResource(R.string.backup_password_again), second, { second = it; message = null }, "backupPasswordAgain")
         Button(
             onClick = {
+                if (pending != null) return@Button
                 when {
                     first.length < BackupFormat.MIN_PASSWORD -> message = tooShort
                     first != second -> message = mismatch
@@ -160,6 +167,9 @@ fun RestoreScreen(vault: VaultRepository, session: VaultSession, nav: Navigator)
     var file by remember { mutableStateOf<Uri?>(null) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<ImportCounts?>(null) }
+    var updateExisting by remember { mutableStateOf(false) }
+    val saving = remember { SaveLock() }
     var confirmReplace by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val wrong = stringResource(R.string.restore_wrong_password)
@@ -172,18 +182,37 @@ fun RestoreScreen(vault: VaultRepository, session: VaultSession, nav: Navigator)
         if (uri != null) {
             file = uri
             message = null
+            preview = null
         }
     }
 
-    fun restore(replace: Boolean) {
+    /** Null [replace]: read the file and show what adding it would do. */
+    fun restore(replace: Boolean?) {
         val uri = file ?: return
+        if (!saving.tryLock()) return
         val secret = password.toCharArray()
-        password = ""
+        // Kept for the confirm step after a preview.
+        if (replace != null) password = ""
         busy = true
         scope.launch {
             message = try {
-                val count = context.contentResolver.openInputStream(uri)!!.use { vault.restore(it, secret, replace) }
-                res.getQuantityString(R.plurals.restore_done, count, count.toString())
+                context.contentResolver.openInputStream(uri)!!.use { input ->
+                    when (replace) {
+                        null -> {
+                            preview = vault.previewRestore(input, secret)
+                            null
+                        }
+                        true -> {
+                            val count = vault.restore(input, secret, replace = true)
+                            res.getQuantityString(R.plurals.restore_done, count, count.toString())
+                        }
+                        false -> {
+                            val expected = preview ?: ImportCounts()
+                            val added = vault.restore(input, secret, replace = false, updateExisting = updateExisting)
+                            importDone(context, expected.copy(new = added), updateExisting)
+                        }
+                    }
+                }
             } catch (_: WrongBackupPasswordException) {
                 wrong
             } catch (_: DamagedStreamException) {
@@ -193,7 +222,9 @@ fun RestoreScreen(vault: VaultRepository, session: VaultSession, nav: Navigator)
             } finally {
                 secret.fill('\u0000')
             }
+            if (replace != null) preview = null
             busy = false
+            saving.release()
         }
     }
 
@@ -209,13 +240,14 @@ fun RestoreScreen(vault: VaultRepository, session: VaultSession, nav: Navigator)
         }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.restore_choose)) }
         if (file != null) {
             Text(stringResource(R.string.restore_chosen), style = MaterialTheme.typography.bodySmall)
-            PasswordField(stringResource(R.string.backup_password), password, { password = it; message = null }, "restorePassword")
-            Button(onClick = { restore(replace = false) }, enabled = password.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("restoreAdd")) {
+            PasswordField(stringResource(R.string.backup_password), password, { password = it; message = null; preview = null }, "restorePassword")
+            Button(onClick = { restore(replace = null) }, enabled = password.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("restoreAdd")) {
                 Text(stringResource(R.string.restore_add))
             }
             OutlinedButton(onClick = { confirmReplace = true }, enabled = password.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.restore_replace))
             }
+            preview?.let { ImportPreview(it, updateExisting, { choice -> updateExisting = choice }) { restore(replace = false) } }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("restoreMessage")) }
         }

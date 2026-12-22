@@ -108,6 +108,7 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":shared:core")) // duplicate detection, CSV/JSON, migration SQL (plain Kotlin)
     implementation(libs.ks.utility)
     implementation(libs.ks.utility.applock) // the lock; brings AndroidX Biometric
     implementation(libs.ks.utility.app.update.ui) // only its offline section: no request, no permission

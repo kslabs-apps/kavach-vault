@@ -107,6 +107,13 @@ fun SettingsScreen(session: VaultSession, settings: VaultSettings, nav: Navigato
                 OutlinedButton(onClick = { nav.go(Route.Backup) }, modifier = Modifier.testTag("goBackup")) { Text(stringResource(R.string.backup_title)) }
                 OutlinedButton(onClick = { nav.go(Route.Restore) }) { Text(stringResource(R.string.restore_title)) }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.settings_exchange_hint), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { nav.go(Route.Import) }, modifier = Modifier.testTag("goImport")) { Text(stringResource(R.string.import_title)) }
+                OutlinedButton(onClick = { nav.go(Route.Export) }, modifier = Modifier.testTag("goExport")) { Text(stringResource(R.string.export_title)) }
+            }
 
             Divider()
             Section(stringResource(R.string.common_language))

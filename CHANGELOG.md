@@ -4,6 +4,12 @@ What changes for the people who use Kavach Vault, named KS Vault up to version 1
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+- **Logins, CSV/JSON import & export, and duplicate protection:** added masked Login entries with auto-clearing clipboard, CSV/JSON import and export, duplicate detection, and permanent sync IDs.
+- **Backward-compatible backups:** `.ksbackup` exports stay readable by Kavach Vault 1.6.0 (additive format).
+- **Desktop foundation & `ks-core`:** added sealed SQLite desktop modules and updated to `kslabs-apps/ks-core v0.34.2`.
+
 ## [1.6.0] - 2026-12-20
 
 - **Check for updates** in Settings opens the app's page on KS Labs in your browser. The app itself still never goes online.

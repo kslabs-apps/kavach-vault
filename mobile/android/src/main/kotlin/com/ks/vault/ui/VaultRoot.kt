@@ -36,6 +36,8 @@ import com.ks.vault.notes.ItemListScreen
 import com.ks.vault.settings.BackupScreen
 import com.ks.vault.settings.ChangeSecretScreen
 import com.ks.vault.settings.EnableBiometricScreen
+import com.ks.vault.settings.ExportScreen
+import com.ks.vault.settings.ImportScreen
 import com.ks.vault.settings.RestoreScreen
 import com.ks.vault.settings.SettingsScreen
 
@@ -52,6 +54,8 @@ sealed interface Route {
     data object Backup : Route
     data object EnableBiometric : Route
     data object Restore : Route
+    data object Import : Route
+    data object Export : Route
 }
 
 class Navigator {
@@ -127,5 +131,7 @@ private fun Screen(r: Route, s: VaultSession.State.Unlocked, nav: Navigator, ses
                 Route.Backup -> BackupScreen(s.vault, session, nav)
                 Route.EnableBiometric -> EnableBiometricScreen(session, nav, s.kind)
                 Route.Restore -> RestoreScreen(s.vault, session, nav)
+                Route.Import -> ImportScreen(s.vault, session, nav)
+                Route.Export -> ExportScreen(s.vault, session, nav, s.kind)
             }
 }

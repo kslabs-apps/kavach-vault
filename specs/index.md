@@ -6,6 +6,8 @@ okf_version: "0.2"
 
 * [Overview](overview.md) - What Kavach Vault is for, the platforms it runs on and its tech stack.
 * [Backup file](backup.md) - The encrypted backup file Kavach Vault writes and restores, its format, and how restoring keeps the vault safe from a wrong password or a damaged file.
+* [CSV and JSON, and no duplicates](import-export.md) - Plain CSV and JSON import and export behind the lock secret, the Login entry and its earlier passwords, and the rules that keep sync, import and manual entry from making duplicates (D73).
+* [Desktop apps (macOS and Windows)](desktop.md) - The Compose Desktop apps for macOS on Apple Silicon and Windows, their lock and encryption, what they can do so far and what waits for the owner.
 * [Sharing in and out](sharing.md) - How photos and PDFs come into Kavach Vault from other apps, and how an item or a file leaves it, always after a confirmation and never through a plain file on disk.
 * [ID card expiry reminders](reminders.md) - The local notification before an ID card expires, what is kept while the vault is locked, and why it never names the card.
 * [App updates](app-updates.md) - How Kavach Vault tells the user how to get a newer version without any network access, following the suite's app-update behaviour within its offline rule.
