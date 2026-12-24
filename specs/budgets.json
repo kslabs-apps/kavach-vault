@@ -1,0 +1,12 @@
+{
+  "about": "Kavach Vault release artifact size budgets (KS-Suite specs/performance-budgets.md).",
+  "updated": "2026-12-24",
+  "budgets": {
+    "androidApk": 8131570
+  },
+  "sizes": {
+    "production android-v1.7.0": {
+      "androidApk": 8131570
+    }
+  }
+}
