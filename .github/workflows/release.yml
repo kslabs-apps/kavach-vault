@@ -55,4 +55,5 @@ jobs:
       android-module: ":mobile:android"   # phone only: no tv-module, no desktop
       play-build-type: "play"             # the AAB is the Google Play build (no GitHub update link)
       node: true                          # the ks-utility language tool runs before each build
+      size-budgets: "specs/budgets.json"
     secrets: inherit
