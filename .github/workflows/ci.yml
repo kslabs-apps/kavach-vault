@@ -2,6 +2,7 @@ name: CI
 
 # Checks every push to main, every pull request, and a manual run (Actions > CI > Run workflow):
 #   linux  suite and language checks, unit tests and the no-network check of the merged manifest
+#   ci-pass  runs last and succeeds only when linux succeeded: the one check that main can require
 # Kavach Vault is an Android phone app: no macOS or Windows job exists here, so a push or pull request
 # never waits for one. Runner images use explicit named versions (never -latest) and actions are
 # pinned by full SHA. Same pattern as ks-zipextractor.
@@ -46,3 +47,20 @@ jobs:
       # permission crept in (specs/constraints.md).
       - name: Unit tests, language files and no-network check
         run: node ks-utility/typescript/tools/gradle-retry.mjs --label linux -- ./gradlew --no-daemon :shared:core:test :mobile:android:testDebugUnitTest :mobile:android:checkLanguageFiles :mobile:android:checkDebugNoNetwork
+
+  # Runs last and always: a skipped ci-pass would count as passed at GitHub.
+  ci-pass:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    needs: [linux]
+    steps:
+      - name: Every other job succeeded
+        env:
+          LINUX: ${{ needs.linux.result }}
+        run: |
+          # ci-pass script: begin
+          echo "linux: $LINUX"
+          [ "$LINUX" = success ] ||
+            { echo "::error::a job of this run did not succeed"; exit 1; }
+          # ci-pass script: end
