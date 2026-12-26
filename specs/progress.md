@@ -9,11 +9,11 @@ tags: [progress, handover]
 
 ## Forgot PIN through the phone's lock (2026-12-26)
 
-On the branch `feat/forgot-pin`: [A forgotten secret](plan.md#a-forgotten-secret). `ForgotPinTest` uses the real Keystore and Android's real question, on an emulator without a lock only; `UnreadableVaultTest` and `CryptoTest` have the rest. ks-utility points at the unreleased branch `feat/forgot-pin` of ks-core.
+On the branch `feat/forgot-pin`: [A forgotten secret](plan.md#a-forgotten-secret). `ForgotPinTest` uses the real Keystore and Android's real question, on an emulator without a lock only; `UnreadableVaultTest` and `CryptoTest` have the rest. ks-utility is at ks-core v0.37.0.
 
 Checked on emulators on 2026-12-26: the device tests on Android 16 and `ForgotPinTest` on Android 17, and an update from a build of 1.7.0 to a build of this branch, both minified, as the DEV app with a throwaway key: the note was there, the old password worked, the notice came, and "Forgot password?" set a new lock. Not checked: a real phone with a real fingerprint, and the update of the released app itself, which needs the release key.
 
-**Next step:** ks-core's pull request and release, then this submodule at that release and the date of 1.8.0 in `CHANGELOG.md`; a check on a real phone by the owner; the release, with the owner's approval.
+**Next step:** a check on a real phone by the owner; the day of the release as the date of 1.8.0 in `CHANGELOG.md`; the merge and the release, with the owner's approval.
 
 ## The name Kavach Vault, and a DEV build (2026-12-17)
 
