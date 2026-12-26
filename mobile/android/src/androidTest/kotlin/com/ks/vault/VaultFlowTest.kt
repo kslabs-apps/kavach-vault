@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,7 +47,7 @@ class VaultFlowTest {
         waitForTag("password")
         rule.onNodeWithTag("password").performTextClearance()
         rule.onNodeWithTag("password").performTextInput(p)
-        rule.onNodeWithTag("submit").performClick()
+        rule.onNodeWithTag("submit").performScrollTo().performClick() // the keyboard may cover it
     }
 
     @Test fun windowIsHardened() {
