@@ -26,7 +26,7 @@ Kavach Vault keeps releasing on GitHub as it does now. Google Play is a second w
 
 - **Data safety:** no data collected, no data shared. Data is encrypted and stays on the device; the user can delete it (Settings, or "Forgot it?" erases the vault, or uninstalling).
 - **Ads:** no ads. **In-app purchases:** none.
-- **App access:** no account. A reviewer opens the app and creates their own password or pattern on first start.
+- **App access:** no account. A reviewer opens the app and chooses their own PIN, pattern or password on first start.
 - **Permissions:** camera (photos taken inside the app go straight into the vault, encrypted), notifications and start at boot (only for the optional ID card expiry reminders), biometrics (optional fingerprint or face unlock). None needs a special declaration form.
 - **Content rating:** a utility with no user-generated sharing, no violence, no gambling: rated for everyone.
 - **Category:** Productivity. **Contact:** the owner's developer e-mail.

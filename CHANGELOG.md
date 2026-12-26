@@ -4,6 +4,9 @@ What changes for the people who use Kavach Vault, named KS Vault up to version 1
 
 ## [Unreleased]
 
+- **PIN lock:** the vault can be locked with a 4-digit or 6-digit PIN, besides a pattern or a password. Your present lock stays as it is until you change it.
+- **Forgot PIN?** On Android 11 or newer the phone's own lock (its PIN, pattern, password, fingerprint or face) lets you set a new lock; nothing in the vault is lost. Whoever knows the phone's PIN can then open the vault; "Reset with the phone's lock" in Settings switches it off. Before, forgetting the lock meant losing the data.
+- Erasing the vault is now a separate choice with its own question, shown only when the phone's lock cannot help.
 - **An unreadable vault is never set up over:** if the vault's key file is damaged or missing, the app now says so and deletes nothing. Before, it offered the first-time setup, which would have replaced the only key to the data.
 
 ## [1.7.0] - 2026-12-22

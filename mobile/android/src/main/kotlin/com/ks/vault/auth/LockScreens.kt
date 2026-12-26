@@ -1,8 +1,9 @@
 package com.ks.vault.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +55,20 @@ import androidx.compose.ui.unit.dp
 import com.ks.utility.applock.BiometricResult
 import com.ks.utility.applock.PatternPad
 import com.ks.utility.applock.PatternPadLabels
+import com.ks.utility.applock.PhoneLock
+import com.ks.utility.applock.PinPad
+import com.ks.utility.applock.PinPadLabels
+import com.ks.utility.applock.RecoveryResult
 import com.ks.utility.applock.Secrets
 import com.ks.utility.applock.askBiometric
+import com.ks.utility.applock.askPhoneLock
 import com.ks.utility.applock.findFragmentActivity
+import com.ks.utility.applock.phoneLock
+import com.ks.utility.applock.rememberPhoneLock
 import com.ks.utility.applock.wipe
 import com.ks.vault.R
 import com.ks.vault.crypto.SecretKind
+import com.ks.vault.settings.RecoverySwitch
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +129,18 @@ fun SecretEntry(
                 Text(buttonText)
             }
         }
+        SecretKind.PIN_4, SecretKind.PIN_6 -> {
+            val res = LocalResources.current
+            PinPad(
+                length = checkNotNull(kind.pinLength),
+                onDone = onSubmit,
+                labels = PinPadLabels(
+                    entered = { entered, length -> res.getString(R.string.lock_digits, entered.toString(), length.toString()) },
+                    delete = stringResource(R.string.lock_delete_digit),
+                ),
+                enabled = enabled,
+            )
+        }
         SecretKind.PATTERN -> {
             val res = LocalResources.current
             PatternPad(
@@ -166,11 +188,19 @@ private fun LockLayout(title: String, message: String?, content: @Composable () 
 /**
  * Choosing a new secret: its kind, then entering it twice. Used for the first setup and for
  * changing the secret. [onChosen] gets the secret (the caller wipes it). [intro] is shown until there is
- * something to say about the entry.
+ * something to say about the entry. [present] is the kind chosen at first, [options] stands above the entry.
  */
 @Composable
-fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharArray, SecretKind) -> Unit, extra: @Composable () -> Unit = {}) {
-    var kind by remember { mutableStateOf(SecretKind.PASSWORD) }
+fun ChooseSecret(
+    title: String,
+    intro: String?,
+    busy: Boolean,
+    onChosen: (CharArray, SecretKind) -> Unit,
+    present: SecretKind = SecretKind.PIN_4,
+    options: @Composable () -> Unit = {},
+    extra: @Composable () -> Unit = {},
+) {
+    var kind by remember { mutableStateOf(present) }
     var first by remember { mutableStateOf<CharArray?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { first?.wipe() } }
@@ -203,21 +233,18 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
             CircularProgressIndicator()
         } else {
         // The kind stays on screen (fixed while confirming), so the entry does not move between the two tries.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = kind == SecretKind.PASSWORD,
-                onClick = { kind = SecretKind.PASSWORD; message = null },
-                enabled = first == null,
-                label = { Text(stringResource(R.string.lock_kind_password)) },
-            )
-            FilterChip(
-                selected = kind == SecretKind.PATTERN,
-                onClick = { kind = SecretKind.PATTERN; message = null },
-                enabled = first == null,
-                label = { Text(stringResource(R.string.lock_kind_pattern)) },
-                modifier = Modifier.testTag("kindPattern"),
-            )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            for ((k, label) in KINDS) {
+                FilterChip(
+                    selected = kind == k,
+                    onClick = { kind = k; message = null },
+                    enabled = first == null,
+                    label = { Text(stringResource(label)) },
+                    modifier = Modifier.testTag("kind_${k.name}"),
+                )
+            }
         }
+        options()
         Spacer(Modifier.height(16.dp))
         SecretEntry(
             kind = kind,
@@ -225,7 +252,11 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
             enabled = true,
             minLength = if (first == null && kind == SecretKind.PASSWORD) Passwords.MIN_LENGTH else 0,
             onSubmit = { secret ->
-                val longEnough = if (kind == SecretKind.PASSWORD) Passwords.longEnough(secret) else Secrets.isPattern(secret)
+                val longEnough = when (kind) {
+                    SecretKind.PASSWORD -> Passwords.longEnough(secret)
+                    SecretKind.PATTERN -> Secrets.isPattern(secret)
+                    SecretKind.PIN_4, SecretKind.PIN_6 -> Secrets.isPin(secret)
+                }
                 if (first == null && !longEnough) {
                     secret.wipe()
                     message = if (kind == SecretKind.PASSWORD) tooShortPassword else tooShortPattern
@@ -239,22 +270,62 @@ fun ChooseSecret(title: String, intro: String?, busy: Boolean, onChosen: (CharAr
     }
 }
 
-/** First start: the warning that there is no recovery, then choosing the secret. */
+/** The kinds in the order they are offered. */
+private val KINDS = listOf(
+    SecretKind.PIN_4 to R.string.lock_kind_pin_four,
+    SecretKind.PIN_6 to R.string.lock_kind_pin_six,
+    SecretKind.PATTERN to R.string.lock_kind_pattern,
+    SecretKind.PASSWORD to R.string.lock_kind_password,
+)
+
+/** First start: choosing the secret, and whether the phone's lock may set a new one; without that, the warning that nothing can. */
 @Composable
 fun SetupScreen(session: VaultSession) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var recovery by rememberSaveable { mutableStateOf(true) }
+    val withRecovery = recovery && rememberPhoneLock() == PhoneLock.READY
     ChooseSecret(
         title = stringResource(R.string.setup_title),
-        intro = stringResource(if (failed) R.string.lock_not_saved else R.string.setup_intro),
+        intro = stringResource(if (failed) R.string.lock_not_saved else if (withRecovery) R.string.setup_intro else R.string.setup_intro_no_recovery),
         busy = busy,
         onChosen = { secret, kind ->
             busy = true
             scope.launch {
-                failed = !session.setUp(secret, kind)
+                failed = !session.setUp(secret, kind, withRecovery)
                 busy = false
             }
+        },
+        options = {
+            Spacer(Modifier.height(8.dp))
+            RecoverySwitch(recovery) { recovery = it }
+        },
+    )
+}
+
+/** After "Forgot PIN?" and the phone's lock: a new lock must be set. Going back leaves the vault locked as it was. */
+@Composable
+fun NewLockScreen(session: VaultSession, kind: SecretKind) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    BackHandler(enabled = !busy) { session.lock() }
+    ChooseSecret(
+        title = stringResource(R.string.recovery_prompt),
+        intro = stringResource(if (failed) R.string.lock_not_saved else R.string.recovery_new_intro),
+        busy = busy,
+        present = kind,
+        onChosen = { secret, newKind ->
+            busy = true
+            scope.launch {
+                failed = !session.setNewLock(secret, newKind)
+                busy = false
+            }
+        },
+        extra = {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { session.lock() }) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -266,10 +337,18 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
     val notice = rememberLockNotice(session)
     var unreadable by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
+    /** Why the phone's lock did not help; only then is erasing offered at all. */
+    var noHelp by remember { mutableStateOf<Int?>(null) }
 
     val context = LocalContext.current
     val bioTitle = stringResource(R.string.bio_prompt_title)
-    val bioNegative = stringResource(if (kind == SecretKind.PATTERN) R.string.bio_use_pattern else R.string.bio_use_password)
+    val bioNegative = stringResource(
+        when (kind) {
+            SecretKind.PASSWORD -> R.string.bio_use_password
+            SecretKind.PATTERN -> R.string.bio_use_pattern
+            SecretKind.PIN_4, SecretKind.PIN_6 -> R.string.bio_use_pin
+        },
+    )
     var bioOffered by remember { mutableStateOf(false) }
     suspend fun promptBiometric() {
         val activity = context.findFragmentActivity() ?: return
@@ -284,10 +363,33 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
     // Offer the fingerprint or face once, as soon as the lock screen shows.
     LaunchedEffect(Unit) { if (session.biometricOffered()) promptBiometric() }
 
+    val phoneTitle = stringResource(R.string.recovery_prompt)
+    suspend fun forgot() {
+        noHelp = if (session.recovery.usable()) {
+            val activity = context.findFragmentActivity() ?: return
+            val result = session.recover { cipher ->
+                askPhoneLock(activity, phoneTitle, cipher).also { if (it is BiometricResult.Confirmed) busy = true }
+            }
+            busy = false
+            when (result) {
+                RecoveryResult.OPENED -> null
+                RecoveryResult.CLOSED -> R.string.forgot_closed
+                RecoveryResult.GONE -> R.string.forgot_gone
+                RecoveryResult.NOT_NOW -> R.string.forgot_not_now
+            }
+        } else {
+            when (phoneLock(context)) {
+                PhoneLock.READY -> R.string.forgot_off
+                PhoneLock.NONE -> R.string.forgot_no_phone_lock
+                PhoneLock.NOT_SUPPORTED -> R.string.forgot_old_android
+            }
+        }
+    }
+
     LockLayout(stringResource(R.string.unlock_title), if (unreadable) stringResource(R.string.unlock_unreadable) else notice.text()) {
         if (busy) {
             CircularProgressIndicator()
-        } else if (!unreadable) {
+        } else {
             SecretEntry(
                 kind = kind,
                 buttonText = stringResource(R.string.unlock_button),
@@ -296,22 +398,39 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
                     busy = true
                     scope.launch {
                         val result = session.unlock(secret)
-                        if (result == VaultSession.TryResult.FAILED) unreadable = true
+                        unreadable = result == VaultSession.TryResult.FAILED
                         notice.tried(wrong = result == VaultSession.TryResult.WRONG)
                         busy = false
                     }
                 },
             )
         }
-        if (bioOffered && !busy && !unreadable) {
+        if (bioOffered && !busy) {
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = { scope.launch { promptBiometric() } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.bio_unlock_button))
             }
         }
         Spacer(Modifier.height(24.dp))
-        TextButton(onClick = { confirmErase = true }) {
-            Text(stringResource(R.string.unlock_forgot))
+        TextButton(onClick = { scope.launch { forgot() } }, enabled = !busy, modifier = Modifier.testTag("forgot")) {
+            Text(
+                stringResource(
+                    when (kind) {
+                        SecretKind.PASSWORD -> R.string.unlock_forgot_password
+                        SecretKind.PATTERN -> R.string.unlock_forgot_pattern
+                        SecretKind.PIN_4, SecretKind.PIN_6 -> R.string.unlock_forgot_pin
+                    },
+                ),
+            )
+        }
+        val why = noHelp
+        if (why != null && !busy) {
+            Text(stringResource(why), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.testTag("noHelp"))
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.erase_offer), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            EraseButton { confirmErase = true }
         }
     }
 
@@ -357,7 +476,11 @@ private fun EraseDialog(session: VaultSession, onClose: () -> Unit) {
         text = { Text(stringResource(R.string.erase_message)) },
         confirmButton = {
             // The scope lives with this dialog, which goes only when the vault is gone.
-            TextButton(onClick = { scope.launch { session.eraseEverything(); onClose() } }, modifier = Modifier.testTag("eraseConfirm")) {
+            TextButton(
+                onClick = { scope.launch { session.eraseEverything(); onClose() } },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.testTag("eraseConfirm"),
+            ) {
                 Text(stringResource(R.string.erase_button))
             }
         },

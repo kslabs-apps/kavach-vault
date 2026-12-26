@@ -7,6 +7,8 @@ import com.ks.vault.crypto.KeyWrapper
 import com.ks.vault.crypto.SecretKind
 import com.ks.vault.crypto.VaultKeys
 import com.ks.vault.crypto.VaultUnreadableException
+import com.ks.vault.released.SecretKind170
+import com.ks.vault.released.VaultKeys170
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +24,7 @@ import java.io.IOException
 import javax.crypto.AEADBadTagException
 
 /** A stand-in for the Android Keystore: a plain AES key in memory. */
-class FakeWrapper : KeyWrapper {
+open class FakeWrapper : KeyWrapper {
     private var key: ByteArray? = Aead.randomKey()
     override fun prepare() { if (key == null) key = Aead.randomKey() }
     override fun wrap(plain: ByteArray) = Aead.seal(key ?: error("destroyed"), plain)
@@ -137,6 +139,83 @@ class CryptoTest {
             }
             assertArrayEquals(bytes, file.readBytes())
         }
+    }
+
+    // ---- Files of released versions, PINs, and a new lock for the same vault key ----------------------
+
+    @Test fun keyFilesOfReleasedVersionsOpenAndAreNotRewritten() {
+        for (old in SecretKind170.entries) {
+            val file = File(tmp.root, "${old.name}.key")
+            val phone = FakeWrapper()
+            val vaultKey = VaultKeys170(file, phone, fast).create("14789a".toCharArray(), old)
+            val bytes = file.readBytes()
+            val now = VaultKeys(file, phone, fast)
+            assertEquals(old.name, now.kind()?.name)
+            assertArrayEquals(vaultKey, now.unlock("14789a".toCharArray()))
+            assertNull(now.unlock("14789b".toCharArray()))
+            assertArrayEquals(bytes, file.readBytes())
+        }
+    }
+
+    /** The key file holds the place in the list. */
+    @Test fun theKindsKeepTheirPlaces() {
+        assertEquals(listOf("PASSWORD", "PATTERN", "PIN_4", "PIN_6"), SecretKind.entries.map { it.name })
+    }
+
+    @Test fun everyKindChangesIntoEveryOtherAndTheNextStartKnowsIt() {
+        val file = File(tmp.root, "vault.key")
+        val phone = FakeWrapper()
+        val secrets = mapOf(SecretKind.PASSWORD to "secret1", SecretKind.PATTERN to "14789", SecretKind.PIN_4 to "2580", SecretKind.PIN_6 to "135790")
+        var current = secrets.getValue(SecretKind.PASSWORD)
+        val vaultKey = VaultKeys(file, phone, fast).create(current.toCharArray(), SecretKind.PASSWORD)
+        for (from in SecretKind.entries) for (to in SecretKind.entries) for (kind in listOf(from, to)) {
+            val next = secrets.getValue(kind)
+            assertTrue(VaultKeys(file, phone, fast).change(current.toCharArray(), next.toCharArray(), kind))
+            current = next
+            val started = VaultKeys(file, phone, fast)
+            assertEquals(kind, started.kind())
+            started.kind()?.pinLength?.let { assertEquals(next.length, it) }
+            assertArrayEquals(vaultKey, started.unlock(next.toCharArray()))
+        }
+    }
+
+    @Test fun aNewLockForTheSameVaultKey() {
+        val keys = VaultKeys(File(tmp.root, "vault.key"), FakeWrapper(), fast)
+        val vaultKey = keys.create("old-secret".toCharArray(), SecretKind.PASSWORD)
+        keys.reseal(vaultKey, "2580".toCharArray(), SecretKind.PIN_4)
+        assertNull(keys.unlock("old-secret".toCharArray()))
+        assertArrayEquals(vaultKey, keys.unlock("2580".toCharArray()))
+    }
+
+    @Test fun aFailureAtAnyStepLeavesTheOldLockWorking() {
+        var step = ""
+        val phone = object : FakeWrapper() {
+            override fun wrap(plain: ByteArray) = when (step) {
+                "the Keystore fails while sealing" -> error("Keystore")
+                "what it sealed is damaged" -> super.wrap(plain).also { it[20] = (it[20] + 1).toByte() }
+                "something else was sealed" -> super.wrap(ByteArray(plain.size))
+                else -> super.wrap(plain)
+            }
+            override fun unwrap(wrapped: ByteArray) = if (step == "the Keystore fails while reading back") error("Keystore") else super.unwrap(wrapped)
+        }
+        val file = File(tmp.root, "vault.key")
+        val keys = VaultKeys(file, phone, fast)
+        val vaultKey = keys.create("old-secret".toCharArray(), SecretKind.PASSWORD)
+        val bytes = file.readBytes()
+        for (s in listOf("the Keystore fails while sealing", "what it sealed is damaged", "something else was sealed", "the Keystore fails while reading back")) {
+            step = s
+            try {
+                keys.reseal(vaultKey, "2580".toCharArray(), SecretKind.PIN_4)
+                fail(s)
+            } catch (_: IOException) {
+            }
+            step = ""
+            assertArrayEquals(s, bytes, file.readBytes())
+            assertArrayEquals(s, vaultKey, keys.unlock("old-secret".toCharArray()))
+        }
+        // The app ended while the new file was being written: what lies beside the old one is never read.
+        File(file.path + ".new").writeBytes(ByteArray(40) { 7 })
+        assertArrayEquals(vaultKey, keys.unlock("old-secret".toCharArray()))
     }
 
     @Test fun fileCipherRoundTripAndNoPlainBytesOnDisk() {

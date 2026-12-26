@@ -4,9 +4,9 @@ import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -64,6 +64,8 @@ class VaultFlowTest {
 
     @Test fun setUpAddANoteLockAndUnlock() {
         val res = rule.activity.resources
+        waitForTag("kind_PASSWORD")
+        rule.onNodeWithTag("kind_PASSWORD").performClick()
         // Too short is refused.
         enterPassword("12345")
         waitForText(res.getString(R.string.lock_password_too_short, "6"))
@@ -116,8 +118,8 @@ class VaultFlowTest {
         assertEquals(TryResult.REFUSED, runBlocking { session.changeSecret("vault-pass".toCharArray(), "new-pass".toCharArray(), SecretKind.PASSWORD) })
         assertEquals(BiometricSetup.NOT_DONE, enable("vault-pass"))
         assertEquals(emptyList<String>(), biometricAsked)
-        waitForTag("password")
-        rule.onNodeWithTag("password").assertIsNotEnabled()
+        // The screen learns of the wait a moment after the tries that went past it.
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("password") and isNotEnabled()).fetchSemanticsNodes().isNotEmpty() }
 
         // The wait ends by itself, and the right secret clears the count.
         rule.waitUntil(60_000) { status() is LockoutStatus.Open }

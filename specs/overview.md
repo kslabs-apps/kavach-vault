@@ -8,7 +8,7 @@ status: draft
 
 # Overview
 
-A private, fully offline vault and notekeeper protected by pattern/password authentication. Stores notes, government IDs, and tickets encrypted on-device with no network access.
+A private, fully offline vault and notekeeper protected by a PIN, pattern or password. Stores notes, government IDs, and tickets encrypted on-device with no network access.
 
 | | |
 |---|---|

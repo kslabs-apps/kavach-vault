@@ -1,5 +1,6 @@
 # 2026-12-26
 
+* **Update**: [Build plan](plan.md#a-forgotten-secret) (Spec 46, owner, 2026-12-26): a 4-digit or 6-digit PIN as the lock, and "Forgot PIN?" through the phone's own lock on Android 11 and later. The key file's format is unchanged. No new dependency.
 * **Update**: [Build plan](plan.md): a vault whose key file cannot be read, or is missing, is never set up anew. Up to 1.7.0 the app took such a file for "no vault yet", and finishing the setup would have replaced the only key to the data. Device tests in `UnreadableVaultTest`.
 
 # 2026-12-22

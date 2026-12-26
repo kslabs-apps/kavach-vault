@@ -8,10 +8,13 @@ import java.io.File
 import java.io.IOException
 import javax.crypto.AEADBadTagException
 
-/** How the vault is locked. The secret's characters are the password, or the pattern's dots as digits 1 to 9. */
-enum class SecretKind { PASSWORD, PATTERN }
+/**
+ * How the vault is locked. The secret's characters are the password, the PIN, or the pattern's dots as digits
+ * 1 to 9. The key file holds the place in this list: only ever add at the end.
+ */
+enum class SecretKind(val pinLength: Int? = null) { PASSWORD, PATTERN, PIN_4(4), PIN_6(6) }
 
-/** The key file cannot be read on this phone any more (its Keystore key is gone, or the file is damaged). */
+/** The key file cannot be used now: the Keystore did not answer or its key is gone, or the file is damaged. */
 class VaultUnreadableException(cause: Throwable) : Exception(cause)
 
 /**
@@ -90,41 +93,71 @@ class VaultKeys(
         return true
     }
 
+    /**
+     * A new secret for the vault key that the phone's own lock gave back. The file on disk is the old one or the
+     * new one, never neither. Returns only after the file in its place gave [vaultKey] for [newSecret].
+     */
+    fun reseal(vaultKey: ByteArray, newSecret: CharArray, newKind: SecretKind) {
+        if (!exists()) throw IOException("There is no vault")
+        write(newSecret, newKind, vaultKey)
+        val opened = try { unlock(newSecret) } catch (e: VaultUnreadableException) { throw IOException(e) }
+        val same = opened.contentEquals(vaultKey)
+        opened?.wipe()
+        if (!same) throw IOException("The saved key file does not open")
+    }
+
     /** Deletes the key file and the Keystore key: the vault can never be opened again. */
     fun erase() {
         file.delete()
         wrapper.destroy()
     }
 
+    /**
+     * The new file is written beside the old one, read back and opened, and only then renamed over it. So a
+     * crash or a failure at any point leaves the old file, whole. Fails only with [IOException].
+     */
     private fun write(secret: CharArray, kind: SecretKind, vaultKey: ByteArray) {
         val header = Header(kind, iterations, Aead.randomBytes(Kdf.SALT_BYTES))
         val headerBytes = header.bytes()
         val secretKey = Kdf.derive(secret, header.salt, header.iterations)
-        val inner = try {
-            Aead.seal(secretKey, vaultKey, headerBytes)
+        val tmp = File(file.path + ".new")
+        try {
+            val inner = Aead.seal(secretKey, vaultKey, headerBytes)
+            val wrapped = wrapper.wrap(inner)
+            inner.wipe()
+            file.parentFile?.mkdirs()
+            tmp.outputStream().use { out ->
+                out.write(headerBytes)
+                DataOutputStream(out).apply {
+                    writeInt(wrapped.size)
+                    write(wrapped)
+                    flush()
+                }
+                out.fd.sync()
+            }
+            if (!opens(tmp, headerBytes, secretKey, vaultKey)) throw IOException("The new key file does not open")
+            if (!tmp.renameTo(file)) throw IOException("Could not save the key file")
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e as? IOException ?: IOException(e) // the Keystore's failures too
         } finally {
             secretKey.wipe()
         }
-        val wrapped = wrapper.wrap(inner)
-        inner.wipe()
-
-        // Written next to the old file and renamed over it, so a crash never leaves half a key file.
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".new")
-        tmp.outputStream().use { out ->
-            out.write(headerBytes)
-            DataOutputStream(out).apply {
-                writeInt(wrapped.size)
-                write(wrapped)
-                flush()
-            }
-            out.fd.sync()
-        }
-        if (!tmp.renameTo(file)) throw IOException("Could not save the key file")
     }
 
-    private fun read(): Pair<Header, ByteArray> = try {
-        DataInputStream(ByteArrayInputStream(file.readBytes())).use { input ->
+    private fun opens(from: File, headerBytes: ByteArray, secretKey: ByteArray, vaultKey: ByteArray): Boolean {
+        val (header, wrapped) = read(from)
+        if (!header.bytes().contentEquals(headerBytes)) return false
+        val inner = wrapper.unwrap(wrapped)
+        val opened = Aead.open(secretKey, inner, headerBytes)
+        return opened.contentEquals(vaultKey).also {
+            opened.wipe()
+            inner.wipe()
+        }
+    }
+
+    private fun read(from: File = file): Pair<Header, ByteArray> = try {
+        DataInputStream(ByteArrayInputStream(from.readBytes())).use { input ->
             val magic = ByteArray(MAGIC.size).also(input::readFully)
             require(magic.contentEquals(MAGIC) && input.readByte().toInt() == FORMAT) { "Not a KS Vault key file" }
             val kind = SecretKind.entries[input.readByte().toInt()]

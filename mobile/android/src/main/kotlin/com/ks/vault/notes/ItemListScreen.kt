@@ -57,6 +57,7 @@ import com.ks.vault.auth.VaultSession
 import com.ks.vault.data.ItemKind
 import com.ks.vault.data.VaultRepository
 import com.ks.vault.ui.Navigator
+import com.ks.vault.settings.RecoveryNoticeCard
 import com.ks.vault.ui.Route
 import com.ks.vault.ui.icon
 import com.ks.vault.ui.label
@@ -125,6 +126,7 @@ fun ItemListScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            RecoveryNoticeCard(session, nav)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
