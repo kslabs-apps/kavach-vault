@@ -1,3 +1,7 @@
+# 2026-12-26
+
+* **Update**: [Build plan](plan.md): a vault whose key file cannot be read, or is missing, is never set up anew. Up to 1.7.0 the app took such a file for "no vault yet", and finishing the setup would have replaced the only key to the data. Device tests in `UnreadableVaultTest`.
+
 # 2026-12-22
 
 * **Creation**: [CSV and JSON, and no duplicates](import-export.md) (D73): the Login entry with earlier passwords, plain CSV and JSON import and export, duplicate detection on import and restore, `sync_id` and `ops` (database version 2). New module `shared/core`. No new third-party dependency in the Android app.

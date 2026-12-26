@@ -44,6 +44,9 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     sealed interface State {
         data object NeedsSetup : State
+
+        /** There is a vault, but its key file cannot be read, or is missing. Nothing is deleted by itself. */
+        data object Unreadable : State
         data class Locked(val kind: SecretKind) : State
         data class Unlocked(val vault: VaultRepository, val kind: SecretKind) : State
     }
@@ -84,15 +87,29 @@ class VaultSession(private val context: Context, private val settings: VaultSett
     @Volatile var externalUntil = 0L
         private set
 
+    /**
+     * The first-time setup is offered only where there is no vault: neither a key file, readable or not, nor a
+     * database. Setting up over one would replace the only key to its data.
+     */
     private fun initialState(): State {
         val kind = keys.kind()
-        return if (kind == null) State.NeedsSetup else State.Locked(kind)
+        return when {
+            kind != null -> State.Locked(kind)
+            keys.exists() || context.getDatabasePath(VaultDatabase.NAME).exists() -> State.Unreadable
+            else -> State.NeedsSetup
+        }
+    }
+
+    /** From [State.Unreadable]: reads the key file again. */
+    fun readAgain() {
+        if (_state.value == State.Unreadable) _state.value = initialState()
     }
 
     /** Sets up a new vault and opens it. [secret] is wiped. False when the phone could not save it. */
     suspend fun setUp(secret: CharArray, kind: SecretKind): Boolean = withContext(NonCancellable) {
         val locksBefore = locks
         val vaultKey = try {
+            if (initialState() != State.NeedsSetup) return@withContext false
             earlier.retire()
             // First, while there is nothing to protect: a vault never exists without its count.
             lockout.reset()
@@ -206,7 +223,7 @@ class VaultSession(private val context: Context, private val settings: VaultSett
                 when (it) {
                     is State.Unlocked -> it.copy(kind = newKind)
                     is State.Locked -> it.copy(kind = newKind)
-                    State.NeedsSetup -> it
+                    State.NeedsSetup, State.Unreadable -> it
                 }
             }
         }
@@ -269,8 +286,8 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         }
     }
 
-    /** Erases the whole vault (forgotten secret): key file, Keystore key, database and attachments. */
-    suspend fun eraseEverything() {
+    /** Erases the whole vault (forgotten secret): key file, Keystore key, database and attachments. Not stopped half-way. */
+    suspend fun eraseEverything(): Unit = withContext(NonCancellable) {
         val open = (_state.value as? State.Unlocked)?.vault
         lock()
         withContext(Dispatchers.IO) {

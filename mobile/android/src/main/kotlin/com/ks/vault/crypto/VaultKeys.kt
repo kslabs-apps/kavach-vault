@@ -44,11 +44,17 @@ class VaultKeys(
 
     fun exists(): Boolean = file.isFile
 
-    /** The kind of secret the vault was set up with, or null before setup. */
+    /** The kind of secret the vault was set up with, or null before setup and while the file cannot be read ([exists] tells which). */
     fun kind(): SecretKind? = if (exists()) runCatching { read().first.kind }.getOrNull() else null
 
-    /** Sets up a new vault: a new random vault key, sealed with [secret]. Returns the vault key; the caller wipes it. */
+    /** Sets up a new vault, never over another one: a new random vault key, sealed with [secret]. Returns the vault key; the caller wipes it. */
     fun create(secret: CharArray, kind: SecretKind): ByteArray {
+        if (exists()) throw IOException("There is a vault already")
+        try {
+            wrapper.prepare()
+        } catch (e: Exception) {
+            throw IOException(e)
+        }
         val vaultKey = Aead.randomKey()
         write(secret, kind, vaultKey)
         return vaultKey

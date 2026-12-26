@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ks.vault.auth.SetupScreen
 import com.ks.vault.auth.UnlockScreen
+import com.ks.vault.auth.UnreadableScreen
 import com.ks.vault.auth.VaultSession
 import com.ks.vault.auth.VaultSettings
 import com.ks.vault.data.ItemKind
@@ -72,6 +73,7 @@ fun VaultRoot(session: VaultSession, settings: VaultSettings) {
     val state by session.state.collectAsStateWithLifecycle()
     when (val s = state) {
         VaultSession.State.NeedsSetup -> SetupScreen(session)
+        VaultSession.State.Unreadable -> UnreadableScreen(session)
         is VaultSession.State.Locked -> UnlockScreen(session, s.kind)
         is VaultSession.State.Unlocked -> {
             // A new navigator for every unlock: the vault always opens on the list.

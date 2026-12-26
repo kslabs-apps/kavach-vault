@@ -18,11 +18,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import javax.crypto.AEADBadTagException
 
 /** A stand-in for the Android Keystore: a plain AES key in memory. */
 class FakeWrapper : KeyWrapper {
     private var key: ByteArray? = Aead.randomKey()
+    override fun prepare() { if (key == null) key = Aead.randomKey() }
     override fun wrap(plain: ByteArray) = Aead.seal(key ?: error("destroyed"), plain)
     override fun unwrap(wrapped: ByteArray) = Aead.open(key ?: error("destroyed"), wrapped)
     override fun destroy() { key = null }
@@ -117,6 +119,24 @@ class CryptoTest {
         bytes[5] = SecretKind.PATTERN.ordinal.toByte() // the kind byte, after "KSVK" and the format
         file.writeBytes(bytes)
         assertNull(keys.unlock("secret1".toCharArray()))
+    }
+
+    @Test fun aVaultIsNeverSetUpOverAnother() {
+        val file = File(tmp.root, "vault.key")
+        val keys = VaultKeys(file, FakeWrapper(), fast)
+        keys.create("secret1".toCharArray(), SecretKind.PASSWORD)
+        val whole = file.readBytes()
+        val damaged = listOf(whole, whole.copyOf().also { it[5] = 9 }, whole.copyOf(10), ByteArray(0))
+        for (bytes in damaged) {
+            file.writeBytes(bytes)
+            assertTrue(keys.exists())
+            try {
+                keys.create("secret2".toCharArray(), SecretKind.PASSWORD)
+                fail("set up over a vault")
+            } catch (_: IOException) {
+            }
+            assertArrayEquals(bytes, file.readBytes())
+        }
     }
 
     @Test fun fileCipherRoundTripAndNoPlainBytesOnDisk() {

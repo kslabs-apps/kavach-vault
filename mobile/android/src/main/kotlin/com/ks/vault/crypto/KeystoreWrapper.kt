@@ -4,6 +4,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,8 +21,14 @@ class KeystoreWrapper(private val alias: String = ALIAS) : KeyWrapper {
 
     private val keyStore: KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
-    private fun key(): SecretKey =
-        (keyStore.getKey(alias, null) as SecretKey?) ?: create()
+    private fun existing(): SecretKey? = keyStore.getKey(alias, null) as SecretKey?
+
+    /** Never makes a key: a new one would replace the only one that opens the vault. */
+    private fun key(): SecretKey = existing() ?: throw GeneralSecurityException("The Keystore did not give the key")
+
+    override fun prepare() {
+        if (existing() == null) create()
+    }
 
     private fun create(): SecretKey {
         fun spec(strongBox: Boolean) = KeyGenParameterSpec.Builder(

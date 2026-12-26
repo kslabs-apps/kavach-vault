@@ -4,6 +4,8 @@ What changes for the people who use Kavach Vault, named KS Vault up to version 1
 
 ## [Unreleased]
 
+- **An unreadable vault is never set up over:** if the vault's key file is damaged or missing, the app now says so and deletes nothing. Before, it offered the first-time setup, which would have replaced the only key to the data.
+
 ## [1.7.0] - 2026-12-22
 
 - **Logins, CSV/JSON import & export, and duplicate protection:** added masked Login entries with auto-clearing clipboard, CSV/JSON import and export, duplicate detection, and permanent sync IDs.

@@ -20,8 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -313,20 +315,52 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
         }
     }
 
-    if (confirmErase) {
-        AlertDialog(
-            onDismissRequest = { confirmErase = false },
-            title = { Text(stringResource(R.string.erase_title)) },
-            text = { Text(stringResource(R.string.erase_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmErase = false
-                    scope.launch { session.eraseEverything() }
-                }) { Text(stringResource(R.string.erase_button)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmErase = false }) { Text(stringResource(R.string.common_cancel)) }
-            },
-        )
+    if (confirmErase) EraseDialog(session) { confirmErase = false }
+}
+
+/** The vault's key file cannot be read. Nothing was deleted; trying again comes first, starting over is a choice of its own. */
+@Composable
+fun UnreadableScreen(session: VaultSession) {
+    var tried by remember { mutableStateOf(false) }
+    var confirmErase by remember { mutableStateOf(false) }
+    LockLayout(stringResource(R.string.unreadable_title), if (tried) stringResource(R.string.unreadable_still) else null) {
+        Text(stringResource(R.string.unreadable_message), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { session.readAgain(); tried = true }, modifier = Modifier.fillMaxWidth().testTag("readAgain")) {
+            Text(stringResource(R.string.unreadable_try_again))
+        }
+        Spacer(Modifier.height(32.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.erase_offer), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        EraseButton { confirmErase = true }
     }
+    if (confirmErase) EraseDialog(session) { confirmErase = false }
+}
+
+@Composable
+private fun EraseButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.testTag("erase"),
+    ) { Text(stringResource(R.string.erase_open)) }
+}
+
+/** The one place that deletes the vault, after a clear question. */
+@Composable
+private fun EraseDialog(session: VaultSession, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.erase_title)) },
+        text = { Text(stringResource(R.string.erase_message)) },
+        confirmButton = {
+            // The scope lives with this dialog, which goes only when the vault is gone.
+            TextButton(onClick = { scope.launch { session.eraseEverything(); onClose() } }, modifier = Modifier.testTag("eraseConfirm")) {
+                Text(stringResource(R.string.erase_button))
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }
