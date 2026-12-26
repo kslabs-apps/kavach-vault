@@ -80,4 +80,16 @@ class UnreadableVaultTest {
         onMain { session.lock(); kotlinx.coroutines.delay(1_000) }
         assertEquals(TryResult.RIGHT, onMain { start().unlock("other-pass".toCharArray()) })
     }
+
+    @Test fun whatCouldNotBeErasedIsNotTakenForAnEmptyPhone() {
+        assertTrue(File(database, "in-the-way").mkdirs())
+        try {
+            onMain { app.session.eraseEverything() }
+            assertEquals(VaultSession.State.Unreadable, app.session.state.value)
+        } finally {
+            database.deleteRecursively()
+        }
+        onMain { app.session.readAgain() }
+        assertEquals(VaultSession.State.NeedsSetup, app.session.state.value)
+    }
 }

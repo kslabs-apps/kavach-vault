@@ -75,7 +75,8 @@ ks-core `specs/applock-android.md`, "Forgot PIN", has the rules; here is what th
 - **Vaults from before** are prepared at the next normal unlock, which the app says once with "Switch off"; before that unlock "Forgot PIN?" says why it cannot help.
 - **The phone's lock removed:** Android destroys the key; the app switches the recovery off and says so. A new fingerprint or another phone PIN changes nothing.
 - **A Keystore error** means "not now". No key is ever made in place of one that did not answer.
-- **Erasing** is offered only under the reason why the phone's lock does not help, apart, with its own question.
+- **Erasing** is offered only where the phone's lock cannot help (switched off, removed, Android 8 to 10), under the reason, with its own question. Not after a closed question or a "not now": trying again can help there. A vault that could not be deleted whole is still a vault, not a new phone.
+- **Wanted at the setup, but the Keystore failed:** nobody counts as having decided, so the next normal unlock prepares it and says so. Switched off by choice stays off.
 - **Backup files** keep their own password; the recovery never leaves the phone.
 - **Android 8 to 10:** no recovery. A key there can only be opened for a time after any unlock of the phone, so it would not prove that this question was answered.
 

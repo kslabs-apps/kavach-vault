@@ -65,6 +65,12 @@ internal class PrefsRecoveryStorage(context: Context) : RecoveryStorage {
     override fun write(text: String) {
         if (!prefs.edit().putString("record", text).commit()) throw IOException("The recovery was not saved")
     }
+
+    /** As if nobody had decided about the recovery yet: the next normal unlock prepares it, and says so. */
+    @SuppressLint("ApplySharedPref")
+    fun undecided() {
+        prefs.edit().remove("record").commit()
+    }
 }
 
 /**

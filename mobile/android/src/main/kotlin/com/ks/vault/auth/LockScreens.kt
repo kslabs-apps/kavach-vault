@@ -337,7 +337,7 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
     val notice = rememberLockNotice(session)
     var unreadable by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
-    /** Why the phone's lock did not help; only then is erasing offered at all. */
+    /** Why the phone's lock did not help. Erasing is offered only where trying again cannot help either. */
     var noHelp by remember { mutableStateOf<Int?>(null) }
 
     val context = LocalContext.current
@@ -426,11 +426,13 @@ fun UnlockScreen(session: VaultSession, kind: SecretKind) {
         val why = noHelp
         if (why != null && !busy) {
             Text(stringResource(why), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.testTag("noHelp"))
-            Spacer(Modifier.height(24.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.erase_offer), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            EraseButton { confirmErase = true }
+            if (why != R.string.forgot_closed && why != R.string.forgot_not_now) {
+                Spacer(Modifier.height(24.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.erase_offer), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                EraseButton { confirmErase = true }
+            }
         }
     }
 

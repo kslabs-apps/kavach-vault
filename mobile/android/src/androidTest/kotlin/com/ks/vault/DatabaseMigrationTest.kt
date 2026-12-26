@@ -20,7 +20,7 @@ class DatabaseMigrationTest {
         context.deleteDatabase(name)
     }
 
-    @Test fun aVersion1VaultOpensAndKeepsItsEntries() = runBlocking {
+    @Test fun aVersion1VaultOpensAndKeepsItsEntries() = runBlocking<Unit> {
         System.loadLibrary("sqlcipher")
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }

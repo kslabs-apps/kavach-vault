@@ -112,7 +112,7 @@ class ForgotPinTest {
         // Closed at the phone's question.
         forgot(right = false)
         waitForText(R.string.forgot_closed)
-        assertTrue(shown("erase"))
+        assertFalse("trying again is enough", shown("erase"))
         assertEquals(State.Locked(SecretKind.PATTERN), session.state.value)
         // Confirmed, then back.
         forgot()
@@ -181,6 +181,38 @@ class ForgotPinTest {
         rule.waitUntil(30_000) { session.recovery.state.value == RecoveryState(on = false, RecoveryNotice.PHONE_LOCK_REMOVED) }
         assertTheNoteIsThere()
         waitForTag("recoveryNotice")
+    }
+
+    @Test fun aCopyThatDoesNotOpenNowOffersNoErasing() {
+        vault("2580", SecretKind.PIN_4)
+        val prefs = app.getSharedPreferences("recovery", Context.MODE_PRIVATE)
+        val parts = prefs.getString("record", null)!!.split(';').toMutableList()
+        val box = java.util.Base64.getDecoder().decode(parts[1])
+        box[box.size - 1] = (box[box.size - 1].toInt() xor 1).toByte()
+        parts[1] = java.util.Base64.getEncoder().encodeToString(box)
+        prefs.edit().putString("record", parts.joinToString(";")).commit()
+        forgot()
+        waitForText(R.string.forgot_not_now)
+        assertFalse(shown("erase"))
+        assertEquals(TryResult.RIGHT, onMain { session.unlock("2580".toCharArray()) })
+        assertTheNoteIsThere()
+    }
+
+    @Test fun aRecoveryThatFailedAtTheSetupIsTriedAgainOnlyIfItWasWanted() {
+        for (wanted in listOf(true, false)) {
+            PhonePin.clear() // so it cannot be switched on during the setup
+            vault("2580", SecretKind.PIN_4, withRecovery = wanted)
+            assertFalse(session.recovery.state.value.on)
+            PhonePin.set("1234")
+            assertEquals(TryResult.RIGHT, onMain { session.unlock("2580".toCharArray()) })
+            if (wanted) {
+                rule.waitUntil(30_000) { session.recovery.state.value == RecoveryState(on = true, RecoveryNotice.PREPARED) }
+            } else {
+                Thread.sleep(3_000)
+                assertEquals(RecoveryState(on = false, null), session.recovery.state.value)
+            }
+            onMain { session.eraseEverything() }
+        }
     }
 
     @Test fun switchedOffMeansItsKeyIsGone() {

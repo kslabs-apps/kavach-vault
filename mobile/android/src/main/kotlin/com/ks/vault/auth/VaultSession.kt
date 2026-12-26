@@ -77,8 +77,10 @@ class VaultSession(private val context: Context, private val settings: VaultSett
     private val bioFile = File(context.noBackupFilesDir, "vault.bio")
     private val bioKey = BiometricKey("ks_vault_bio_v1")
 
+    private val recoveryStorage = PrefsRecoveryStorage(context)
+
     /** "Forgot PIN?" through the phone's own lock (ks-core, specs/applock-android.md). */
-    val recovery = PhoneLockRecovery("ks_vault_recovery_v1", PrefsRecoveryStorage(context), context)
+    val recovery = PhoneLockRecovery("ks_vault_recovery_v1", recoveryStorage, context)
 
     /** The vault key from the phone's lock, only while [State.NewLock]. */
     private var recovered: ByteArray? = null
@@ -135,7 +137,8 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         } finally {
             secret.wipe()
         }
-        if (withRecovery) recovery.turnOn(vaultKey)
+        // It was wanted: if it fails now, the next normal unlock tries again.
+        if (withRecovery && !recovery.turnOn(vaultKey)) recoveryStorage.undecided()
         open(vaultKey, kind, locksBefore)
         true
     }
@@ -392,7 +395,8 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         }
         // Setting up the next vault starts the count again too, so a failure here changes nothing.
         try { lockout.reset() } catch (_: IOException) { }
-        _state.value = State.NeedsSetup
+        // Not simply the setup: a file that could not be deleted is still there.
+        _state.value = initialState()
     }
 
     // ---- Fingerprint or face unlock --------------------------------------------------------------
