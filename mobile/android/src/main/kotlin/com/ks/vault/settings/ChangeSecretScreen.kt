@@ -78,6 +78,7 @@ fun ChangeSecretScreen(session: VaultSession, nav: Navigator, kind: SecretKind) 
         ChooseSecret(
             title = stringResource(R.string.change_new),
             intro = null,
+            present = kind,
             busy = busy,
             onChosen = { secret, newKind ->
                 busy = true

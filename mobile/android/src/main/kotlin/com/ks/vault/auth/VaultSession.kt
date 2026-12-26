@@ -7,6 +7,8 @@ import com.ks.utility.applock.BiometricCipher
 import com.ks.utility.applock.BiometricKey
 import com.ks.utility.applock.BiometricResult
 import com.ks.utility.applock.Lockout
+import com.ks.utility.applock.PhoneLockRecovery
+import com.ks.utility.applock.RecoveryResult
 import com.ks.vault.crypto.FileCipher
 import com.ks.vault.crypto.KeystoreWrapper
 import com.ks.vault.crypto.SecretKind
@@ -44,7 +46,13 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     sealed interface State {
         data object NeedsSetup : State
+
+        /** There is a vault, but its key file cannot be read, or is missing. Nothing is deleted by itself. */
+        data object Unreadable : State
         data class Locked(val kind: SecretKind) : State
+
+        /** The phone's own lock was confirmed, and its copy of the key opens the vault: a new lock must be set now. */
+        data class NewLock(val kind: SecretKind) : State
         data class Unlocked(val vault: VaultRepository, val kind: SecretKind) : State
     }
 
@@ -54,7 +62,7 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         WRONG,
         /** Not checked: a wait is running, or the count cannot be saved ([Lockout.status] tells which). */
         REFUSED,
-        /** The key file cannot be used on this phone, or the new one could not be saved. */
+        /** The key file cannot be used now, or the new one could not be saved. */
         FAILED,
     }
 
@@ -68,6 +76,14 @@ class VaultSession(private val context: Context, private val settings: VaultSett
     val lockout = Lockout(PrefsLockoutStorage(context) { if (keys.kind() == SecretKind.PATTERN) earlier.mark() }, context)
     private val bioFile = File(context.noBackupFilesDir, "vault.bio")
     private val bioKey = BiometricKey("ks_vault_bio_v1")
+
+    private val recoveryStorage = PrefsRecoveryStorage(context)
+
+    /** "Forgot PIN?" through the phone's own lock (ks-core, specs/applock-android.md). */
+    val recovery = PhoneLockRecovery("ks_vault_recovery_v1", recoveryStorage, context)
+
+    /** The vault key from the phone's lock, only while [State.NewLock]. */
+    private var recovered: ByteArray? = null
 
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -84,15 +100,34 @@ class VaultSession(private val context: Context, private val settings: VaultSett
     @Volatile var externalUntil = 0L
         private set
 
+    /**
+     * The first-time setup is offered only where there is no vault: neither a key file, readable or not, nor a
+     * database. Setting up over one would replace the only key to its data.
+     */
     private fun initialState(): State {
         val kind = keys.kind()
-        return if (kind == null) State.NeedsSetup else State.Locked(kind)
+        return when {
+            kind != null -> State.Locked(kind)
+            keys.exists() || context.getDatabasePath(VaultDatabase.NAME).exists() -> State.Unreadable
+            else -> State.NeedsSetup
+        }
     }
 
-    /** Sets up a new vault and opens it. [secret] is wiped. False when the phone could not save it. */
-    suspend fun setUp(secret: CharArray, kind: SecretKind): Boolean = withContext(NonCancellable) {
+    /** From [State.Unreadable]: reads the key file again. */
+    fun readAgain() {
+        if (_state.value == State.Unreadable) _state.value = initialState()
+    }
+
+    /**
+     * Sets up a new vault and opens it. [secret] is wiped. [withRecovery]: the phone's lock may set a new one
+     * later. False when the phone could not save it.
+     */
+    suspend fun setUp(secret: CharArray, kind: SecretKind, withRecovery: Boolean = false): Boolean = withContext(NonCancellable) {
         val locksBefore = locks
         val vaultKey = try {
+            if (initialState() != State.NeedsSetup) return@withContext false
+            // Off first, and on only with the new key: a stop in between never leaves it on against the person's choice.
+            if (!recovery.turnOff()) return@withContext false
             earlier.retire()
             // First, while there is nothing to protect: a vault never exists without its count.
             lockout.reset()
@@ -102,6 +137,8 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         } finally {
             secret.wipe()
         }
+        // It was wanted: if it fails now, the next normal unlock tries again.
+        if (withRecovery && !recovery.turnOn(vaultKey)) recoveryStorage.undecided()
         open(vaultKey, kind, locksBefore)
         true
     }
@@ -206,7 +243,7 @@ class VaultSession(private val context: Context, private val settings: VaultSett
                 when (it) {
                     is State.Unlocked -> it.copy(kind = newKind)
                     is State.Locked -> it.copy(kind = newKind)
-                    State.NeedsSetup -> it
+                    is State.NewLock, State.NeedsSetup, State.Unreadable -> it
                 }
             }
         }
@@ -222,18 +259,24 @@ class VaultSession(private val context: Context, private val settings: VaultSett
 
     /** Opens the vault with [vaultKey], which is wiped, unless it was locked or left since [locksBefore]. */
     private suspend fun open(vaultKey: ByteArray, kind: SecretKind, locksBefore: Int) {
+        val keyCopy = vaultKey.copyOf()
         val repo = try {
             if (locks != locksBefore) {
+                keyCopy.wipe()
                 _state.value = initialState()
                 return
             }
             withContext(Dispatchers.IO) {
                 VaultRepository(VaultDatabase.open(context, vaultKey), files).also { it.removeStrayFiles() }
             }
+        } catch (e: Exception) {
+            keyCopy.wipe()
+            throw e
         } finally {
             vaultKey.wipe()
         }
         if (locks != locksBefore) {
+            keyCopy.wipe()
             withContext(Dispatchers.IO) { repo.close() }
             _state.value = initialState()
             return
@@ -241,6 +284,11 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         lastTouch = SystemClock.elapsedRealtime()
         _state.value = State.Unlocked(repo, kind)
         startIdleTimer()
+        // Not awaited: making a key can take a moment, and the vault is open already.
+        scope.launch {
+            recovery.afterUnlock(keyCopy)
+            keyCopy.wipe()
+        }
         // While the vault is open, keep the expiry reminder times in step with the ID cards.
         reminderJob?.cancel()
         reminderJob = scope.launch {
@@ -257,7 +305,10 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         reminderJob?.cancel()
         com.ks.vault.documents.ShareTokens.clear()
         externalUntil = 0
+        recovered?.wipe()
+        recovered = null
         val s = _state.value
+        if (s is State.NewLock) _state.value = State.Locked(s.kind)
         if (s is State.Unlocked) {
             _state.value = State.Locked(s.kind)
             // The screens drop the repository with this state change; the database is closed just
@@ -269,13 +320,73 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         }
     }
 
-    /** Erases the whole vault (forgotten secret): key file, Keystore key, database and attachments. */
-    suspend fun eraseEverything() {
+    // ---- Forgotten secret ------------------------------------------------------------------------
+
+    /**
+     * "Forgot PIN?": [ask] shows the phone's own question. The vault stays locked and nothing is written; with
+     * [RecoveryResult.OPENED] the state is [State.NewLock]. A wait after wrong tries goes on until [setNewLock].
+     */
+    suspend fun recover(ask: suspend (Cipher) -> BiometricResult): RecoveryResult {
+        var works = false
+        val result = recovery.open(ask) { key ->
+            val locksBefore = locks
+            works = withContext(Dispatchers.IO) { VaultDatabase.opensWith(context, key) }
+            val s = _state.value
+            if (works && locks == locksBefore && s is State.Locked) {
+                recovered = key.copyOf()
+                _state.value = State.NewLock(s.kind)
+                touch()
+                startIdleTimer()
+            }
+        }
+        return if (result == RecoveryResult.OPENED && !works) RecoveryResult.NOT_NOW else result
+    }
+
+    /** After [recover]: seals the vault key with [secret] (wiped) and opens the vault. False: not saved, the old lock stays. */
+    suspend fun setNewLock(secret: CharArray, kind: SecretKind): Boolean = withContext(NonCancellable) {
+        val locksBefore = locks
+        val key = recovered?.copyOf()
+        if (key == null) {
+            secret.wipe()
+            return@withContext false
+        }
+        try {
+            withContext(Dispatchers.Default) { keys.reseal(key, secret, kind) }
+        } catch (_: IOException) {
+            key.wipe()
+            return@withContext false
+        } finally {
+            secret.wipe()
+        }
+        earlier.retire()
+        // Only now, with the new lock in place, does a wait end. If this fails, the wait goes on.
+        try { lockout.reset() } catch (_: IOException) { }
+        recovered?.wipe()
+        recovered = null
+        open(key, kind, locksBefore)
+        true
+    }
+
+    /** Switches the recovery on or off after a right [secret], which is wiped. */
+    suspend fun changeRecovery(secret: CharArray, on: Boolean): TryResult = withContext(NonCancellable) {
+        val tried = tryKey(secret)
+        if (tried !is Attempt.Right) return@withContext tried.result()
+        try {
+            val done = if (on) recovery.turnOn(tried.value.key) else recovery.turnOff()
+            if (done) TryResult.RIGHT else TryResult.FAILED
+        } finally {
+            tried.value.done()
+        }
+    }
+
+    /** Erases the whole vault (forgotten secret): key file, Keystore key, database and attachments. Not stopped half-way. */
+    suspend fun eraseEverything(): Unit = withContext(NonCancellable) {
         val open = (_state.value as? State.Unlocked)?.vault
         lock()
         withContext(Dispatchers.IO) {
             open?.close()
             disableBiometric()
+            recovery.turnOff()
             ExpiryReminders.update(context, enabled = false, expiryDays = emptyList())
             keys.erase()
             earlier.retire()
@@ -284,7 +395,8 @@ class VaultSession(private val context: Context, private val settings: VaultSett
         }
         // Setting up the next vault starts the count again too, so a failure here changes nothing.
         try { lockout.reset() } catch (_: IOException) { }
-        _state.value = State.NeedsSetup
+        // Not simply the setup: a file that could not be deleted is still there.
+        _state.value = initialState()
     }
 
     // ---- Fingerprint or face unlock --------------------------------------------------------------

@@ -5,7 +5,7 @@
 
 # ks-vault
 
-Private, fully offline vault and notekeeper for notes, government IDs, and tickets, protected by pattern or password authentication.
+Private, fully offline vault and notekeeper for notes, government IDs, and tickets, protected by a PIN, pattern or password.
 
 ## Specs
 - All specs for this project live in `specs/` in the repository root, as an Open Knowledge Format (OKF) v0.2 bundle. Never create spec files anywhere else. Start at `specs/index.md`.
@@ -21,7 +21,7 @@ Private, fully offline vault and notekeeper for notes, government IDs, and ticke
 ## Security constraints (non-negotiable)
 - **No network, ever.** The manifest must not declare `INTERNET` or `ACCESS_NETWORK_STATE`, and no dependency may pull those permissions in. Check the merged manifest after adding any library.
 - **Encryption at rest.** The Room database uses SQLCipher. Its key is random, wrapped by a non-exportable AES key in Android Keystore, and unwrapped only after a successful unlock.
-- **Credentials are never stored.** Derive a key from the pattern or password (Argon2id, or PBKDF2-HMAC-SHA256 with at least 310k iterations), using a per-install salt. Compare in constant time. Add an escalating lockout after failed attempts.
+- **Credentials are never stored.** Derive a key from the PIN, pattern or password (Argon2id, or PBKDF2-HMAC-SHA256 with at least 310k iterations), using a per-install salt. Compare in constant time. Add an escalating lockout after failed attempts.
 - **Attachments** (ID scans, ticket images) are encrypted with the same key hierarchy in app-private storage. Never write them to shared storage or the cache in plaintext.
 - **Screen protection.** Set `FLAG_SECURE` on all windows, which also blanks the recents thumbnail. Lock on `ON_STOP` and after an idle timeout. Clear decrypted data from memory when locking.
 - **Backups off.** Set `android:allowBackup="false"` and add `dataExtractionRules` that exclude everything. Export only as an encrypted file the user starts by hand.

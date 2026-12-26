@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import com.ks.utility.applock.LockoutStorage
+import com.ks.utility.applock.RecoveryStorage
 import java.io.IOException
 
 /**
@@ -51,6 +52,24 @@ internal class PrefsLockoutStorage(
         const val OLD_LAST_FAILURE = "lastFailureAt"
         const val OLD_SESSION = "session"
         const val OLD_SECRET_BOOT = "bootCountAtSecretUnlock"
+    }
+}
+
+/** Where the recovery through the phone's lock keeps its text: private to the app, and not backed up. */
+internal class PrefsRecoveryStorage(context: Context) : RecoveryStorage {
+    private val prefs = context.getSharedPreferences("recovery", Context.MODE_PRIVATE)
+
+    override fun read(): String? = prefs.getString("record", null)
+
+    @SuppressLint("ApplySharedPref")
+    override fun write(text: String) {
+        if (!prefs.edit().putString("record", text).commit()) throw IOException("The recovery was not saved")
+    }
+
+    /** As if nobody had decided about the recovery yet: the next normal unlock prepares it, and says so. */
+    @SuppressLint("ApplySharedPref")
+    fun undecided() {
+        prefs.edit().remove("record").commit()
     }
 }
 

@@ -26,11 +26,13 @@ Kavach Vault is an Android phone app that keeps notes, ID cards and tickets on t
 
 **The lock** is the suite's shared app lock, [`com.ks:utility-applock-android`](https://github.com/kslabs-apps/ks-utility/blob/main/specs/applock-android.md): the pattern pad, the count of wrong tries with its waits, the biometric prompt with its key, and the window protection.
 
-- **Set up on first start:** choose a password (at least 6 characters) or a pattern (at least 4 dots on a 3 x 3 grid), entered twice. The app warns plainly: there is no recovery; a forgotten secret means the data is gone, unless there is a backup file.
+- **Set up on first start:** choose a 4-digit or 6-digit PIN, a pattern (at least 4 dots on a 3 x 3 grid) or a password (at least 6 characters), entered twice. Where the phone's lock cannot help later (switched off, no phone lock, Android 8 to 10), the app warns plainly: a forgotten secret means the data is gone, unless there is a backup file.
+- **Never over a vault:** the first-time setup is offered only when there is neither a key file nor a database, and `VaultKeys.create` refuses when a key file exists. A key file that is damaged, missing or of a newer version leads to a screen that deletes nothing: try again, or, apart and with its own question, delete everything and start again. The Keystore key is made only for a new vault, never in place of one that did not answer.
 - **Unlock** with the same secret. Wrong attempts lock out for longer each time: 5 free tries, then 30 s, 1 min, 5 min, 15 min, then 1 hour per try. The count survives restarts.
 - **Biometrics (optional, off by default):** a fingerprint or face unlock the user turns on in Settings after unlocking with the secret. The secret is still needed after a restart and after 5 failed biometric tries.
 - **Auto-lock:** locks when the app goes to the background (with a short grace only while a picker the app itself opened is showing) and after an idle time (1, 2, 5 or 10 minutes; default 2). Locking closes the database and wipes the keys from memory.
 - **Change the secret** in Settings (needs the current one).
+- **Forgot PIN?** (pattern, password): see [below](#a-forgotten-secret).
 
 **Settings:** lock type and change secret, biometrics, auto-lock time, language (Same as the system, English, Hindi), backup and restore, App updates ([App updates](app-updates.md)).
 
@@ -39,7 +41,7 @@ Kavach Vault is an Android phone app that keeps notes, ID cards and tickets on t
 One random **vault key** (256 bits) encrypts everything. It is never stored as it is:
 
 ```
-secret (pattern or password)
+secret (PIN, pattern or password)
    │  PBKDF2-HMAC-SHA256, 600,000 rounds, per-install random salt (16 bytes)
    ▼
 secret key ──AES-256-GCM──▶ wraps the vault key   (inner layer: needs the secret)
@@ -54,13 +56,29 @@ Keystore key (AES-256-GCM, non-exportable, StrongBox when the phone has it)
 - **Database:** Room on SQLCipher (AES-256), opened with the vault key after unlock and closed on lock.
 - **Attachments:** each is a file in app-private storage (`filesDir/attachments/`), encrypted with AES-256-GCM under its own random file key, which is kept in the encrypted database. They are decrypted into memory to show them, never to disk or the cache. Limit 20 MB per file.
 - **Biometrics** (stage 2): a second Keystore key that needs a strong biometric for each use and is invalidated when a new fingerprint or face is enrolled, wraps a second copy of the vault key.
+- **Phone's lock** (Android 11+, on by default, can be switched off): a third Keystore key, an RSA pair whose private half needs the phone's PIN, pattern, password or a strong biometric for each use, seals a third copy of the vault key. See [A forgotten secret](#a-forgotten-secret).
 - **No network:** no `INTERNET` or `ACCESS_NETWORK_STATE` permission. A build check fails the build if the merged release manifest has either, so no library can add them unnoticed. The only outward step is **Get the new version**, which opens the GitHub releases page in the user's browser ([App updates](app-updates.md)).
 - **No cloud backup:** `allowBackup="false"` and `dataExtractionRules` that exclude everything, for both cloud backup and device-to-device transfer.
 - **Screen:** `FLAG_SECURE` on every window (no screenshots, no recording, blank thumbnail in recents). Secrets typed are not kept by the keyboard (`KeyboardType.Password`, no suggestions).
 - **No logs** in `auth/` and `crypto/`; R8 removes all `android.util.Log` calls from release builds.
 - **Kotlin strings** cannot be wiped, so the secret is read as a `CharArray` and the keys as `ByteArray`s, which are filled with zeros once used and on lock.
 
-Threats this does **not** cover, said plainly in the spec and the app's About text: a rooted or infected phone, someone watching the pattern being drawn, and someone who knows the secret.
+Threats this does **not** cover, said plainly in the spec and the app's About text: a rooted or infected phone, someone watching the pattern being drawn, and someone who knows the secret, or, with "Reset with the phone's lock" on, the phone's PIN.
+
+### A forgotten secret
+
+ks-core `specs/applock-android.md`, "Forgot PIN", has the rules; here is what the vault adds (Spec 46).
+
+- **Tap "Forgot PIN?"**, answer Android's own question, set a new lock. The recovered key must open the database before a new lock may be set. It is held in memory only on that screen and wiped by Back, by leaving the app and by the idle timer. Until the new lock is saved, the old lock, the key file and a running wait are as they were.
+- **The new key file** is written beside the old one, synced, read back and opened, then renamed over it, then opened once more in its place with the new secret. Only then does the count of wrong tries start again. A failure at any step leaves the old lock.
+- **The key file's format is unchanged.** `PIN_4` and `PIN_6` are new kinds at the end of the list; an update alone never rewrites the file. A version up to 1.7.0 does not know the PIN kinds, so do not go back to it with a PIN vault.
+- **Vaults from before** are prepared at the next normal unlock, which the app says once with "Switch off"; before that unlock "Forgot PIN?" says why it cannot help.
+- **The phone's lock removed:** Android destroys the key; the app switches the recovery off and says so. A new fingerprint or another phone PIN changes nothing.
+- **A Keystore error** means "not now". No key is ever made in place of one that did not answer.
+- **Erasing** is offered only where the phone's lock cannot help (switched off, removed, Android 8 to 10), under the reason, with its own question. Not after a closed question or a "not now": trying again can help there. A vault that could not be deleted whole is still a vault, not a new phone.
+- **Wanted at the setup, but the Keystore failed:** nobody counts as having decided, so the next normal unlock prepares it and says so. Switched off by choice stays off.
+- **Backup files** keep their own password; the recovery never leaves the phone.
+- **Android 8 to 10:** no recovery. A key there can only be opened for a time after any unlock of the phone, so it would not prove that this question was answered.
 
 ### Vaults from before the shared app lock
 

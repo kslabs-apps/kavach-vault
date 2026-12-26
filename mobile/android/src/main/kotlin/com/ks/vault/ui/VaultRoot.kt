@@ -22,8 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ks.vault.auth.NewLockScreen
 import com.ks.vault.auth.SetupScreen
 import com.ks.vault.auth.UnlockScreen
+import com.ks.vault.auth.UnreadableScreen
 import com.ks.vault.auth.VaultSession
 import com.ks.vault.auth.VaultSettings
 import com.ks.vault.data.ItemKind
@@ -34,6 +36,7 @@ import com.ks.vault.notes.ItemDetailScreen
 import com.ks.vault.notes.ItemEditScreen
 import com.ks.vault.notes.ItemListScreen
 import com.ks.vault.settings.BackupScreen
+import com.ks.vault.settings.ChangeRecoveryScreen
 import com.ks.vault.settings.ChangeSecretScreen
 import com.ks.vault.settings.EnableBiometricScreen
 import com.ks.vault.settings.ExportScreen
@@ -51,6 +54,7 @@ sealed interface Route {
     data object SaveShared : Route
     data object Settings : Route
     data object ChangeSecret : Route
+    data class ChangeRecovery(val on: Boolean) : Route
     data object Backup : Route
     data object EnableBiometric : Route
     data object Restore : Route
@@ -72,7 +76,9 @@ fun VaultRoot(session: VaultSession, settings: VaultSettings) {
     val state by session.state.collectAsStateWithLifecycle()
     when (val s = state) {
         VaultSession.State.NeedsSetup -> SetupScreen(session)
+        VaultSession.State.Unreadable -> UnreadableScreen(session)
         is VaultSession.State.Locked -> UnlockScreen(session, s.kind)
+        is VaultSession.State.NewLock -> NewLockScreen(session, s.kind)
         is VaultSession.State.Unlocked -> {
             // A new navigator for every unlock: the vault always opens on the list.
             val nav = remember(s.vault) { Navigator() }
@@ -128,6 +134,7 @@ private fun Screen(r: Route, s: VaultSession.State.Unlocked, nav: Navigator, ses
                 Route.SaveShared -> SaveSharedScreen(s.vault, nav, session)
                 Route.Settings -> SettingsScreen(session, settings, nav)
                 Route.ChangeSecret -> ChangeSecretScreen(session, nav, s.kind)
+                is Route.ChangeRecovery -> ChangeRecoveryScreen(session, nav, s.kind, r.on)
                 Route.Backup -> BackupScreen(s.vault, session, nav)
                 Route.EnableBiometric -> EnableBiometricScreen(session, nav, s.kind)
                 Route.Restore -> RestoreScreen(s.vault, session, nav)

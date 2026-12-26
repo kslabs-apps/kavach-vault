@@ -75,13 +75,21 @@ fun SettingsScreen(session: VaultSession, settings: VaultSettings, nav: Navigato
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Section(stringResource(R.string.settings_lock))
             Text(
-                stringResource(if (kind == SecretKind.PATTERN) R.string.settings_lock_pattern else R.string.settings_lock_password),
+                stringResource(
+                    when (kind) {
+                        SecretKind.PASSWORD -> R.string.settings_lock_password
+                        SecretKind.PATTERN -> R.string.settings_lock_pattern
+                        SecretKind.PIN_4, SecretKind.PIN_6 -> R.string.settings_lock_pin
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { nav.go(Route.ChangeSecret) }) { Text(stringResource(R.string.settings_change_secret)) }
             Spacer(Modifier.height(16.dp))
             BiometricSetting(session, nav)
+            Spacer(Modifier.height(16.dp))
+            RecoverySetting(session, nav)
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.settings_auto_lock), style = MaterialTheme.typography.labelLarge)
             Text(stringResource(R.string.settings_auto_lock_hint), style = MaterialTheme.typography.bodySmall)

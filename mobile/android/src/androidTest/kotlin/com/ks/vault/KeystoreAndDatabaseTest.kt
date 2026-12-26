@@ -40,6 +40,9 @@ class KeystoreAndDatabaseTest {
 
     @Test fun keystoreWrapsAndUnwraps() {
         val wrapper = KeystoreWrapper(alias)
+        // A lost key is never replaced by a new one in silence.
+        try { wrapper.wrap(ByteArray(32)); fail("made a key") } catch (_: java.security.GeneralSecurityException) { }
+        wrapper.prepare()
         val secret = Aead.randomKey()
         val wrapped = wrapper.wrap(secret)
         assertFalse(wrapped.contentEquals(secret))
