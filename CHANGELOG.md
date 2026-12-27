@@ -4,7 +4,7 @@ What changes for the people who use Kavach Vault, named KS Vault up to version 1
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-26
+## [1.8.0] - 2026-12-27
 
 - **PIN lock:** the vault can now be locked with a 4-digit or 6-digit PIN, besides a pattern or a password. Your present lock stays as it is until you change it.
 - **Forgot your PIN, pattern or password?** On Android 11 or newer, the phone's own lock (its PIN, pattern, password, fingerprint or face) now lets you set a new one. Nothing in the vault is lost. Before, forgetting it meant losing everything.
