@@ -22,6 +22,7 @@ import javax.crypto.spec.SecretKeySpec
 data class VaultBackupData(
     val records: List<VaultRecord>,
     val historyBySyncId: Map<String, List<EarlierPassword>> = emptyMap(),
+    val skippedAttachments: Int = 0,
 )
 
 class WrongBackupPasswordException : Exception("Wrong backup password")
@@ -134,6 +135,7 @@ object VaultBackup {
         val result: VaultBackupData = try {
             DataInputStream(ChunkReader(head, key, header).buffered()).use { d ->
                 var extras = BackupExtras()
+                var skippedAttachments = 0
                 val rawItems = mutableListOf<Pair<Long, VaultRecord>>()
                 while (true) {
                     when (d.readByte().toInt()) {
@@ -147,7 +149,11 @@ object VaultBackup {
                                         EarlierPassword(h.syncId, h.password, h.changedAt)
                                 }
                             }
-                            return@use VaultBackupData(rawItems.map { it.second }, historyBySyncId)
+                            return@use VaultBackupData(
+                                records = rawItems.map { it.second },
+                                historyBySyncId = historyBySyncId,
+                                skippedAttachments = skippedAttachments,
+                            )
                         }
                         ITEM -> {
                             firstRecord = false
@@ -213,6 +219,8 @@ object VaultBackup {
                                 } catch (_: ImportException) {
                                     throw DamagedBackupException("Corrupted backup extras")
                                 }
+                            } else {
+                                skippedAttachments++
                             }
                             bytes.fill(0)
                         }

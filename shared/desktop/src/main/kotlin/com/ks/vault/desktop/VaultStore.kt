@@ -119,11 +119,42 @@ class VaultStore(
         return counts
     }
 
-    /** Restores records and earlier passwords from a `.ksvault` backup (adds using dedup rules, or replaces all). */
+    /** Restores records and earlier passwords from a `.ksvault` backup (adds using dedup rules, or replaces all atomically). */
     fun restoreBackup(backup: VaultBackupData, replace: Boolean, updateExisting: Boolean = false): ImportCounts {
         if (replace) {
-            val existingIds = loadAll().keys.toList()
-            for (id in existingIds) delete(id)
+            val planner = DedupPlanner(emptyList())
+            val planned = mutableListOf<VaultRecord>()
+            var counts = ImportCounts()
+            for (record in backup.records) {
+                val decision = planner.add(record)
+                counts = counts.plus(decision)
+                when (decision) {
+                    Decision.New -> {
+                        val ts = now()
+                        planned += record.copy(
+                            syncId = record.syncId.ifEmpty { newId() },
+                            createdAt = record.createdAt.takeIf { it > 0 } ?: ts,
+                            updatedAt = ts,
+                        )
+                    }
+                    is Decision.Duplicate -> Unit
+                    is Decision.Conflict -> if (updateExisting) {
+                        val ts = now()
+                        val old = planned[decision.target]
+                        val newPw = record.password.orEmpty()
+                        planned[decision.target] = old.copy(password = newPw, updatedAt = ts)
+                        planner.updated(decision.target, newPw)
+                    }
+                }
+            }
+            val prepared = planned.map { rec ->
+                val history = backup.historyBySyncId[rec.syncId].orEmpty()
+                    .distinctBy { it.syncId.ifEmpty { null } ?: it }
+                    .map { if (it.syncId.isEmpty()) it.copy(syncId = newId()) else it }
+                Triple(rec.syncId, newId(), encodeEntry(StoredEntry(rec, history)))
+            }
+            db.replaceAll(prepared, now())
+            return counts
         }
         val counts = importRecords(backup.records, updateExisting)
         // Attach any earlier passwords from the backup whose parent sync_id is present.

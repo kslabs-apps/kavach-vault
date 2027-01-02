@@ -659,7 +659,12 @@ private fun VaultExchangeScreen(
                             VaultBackup.read(ByteArrayInputStream(Files.readAllBytes(chosen)), pw)
                         }
                         val done = store.restoreBackup(data, replace = backupReplace)
-                        backupMessage = text("desktop.exchange.backupRestored", "new" to done.new, "dups" to done.duplicates)
+                        val restored = text("desktop.exchange.backupRestored", "new" to done.new, "dups" to done.duplicates)
+                        backupMessage = if (data.skippedAttachments > 0) {
+                            restored + " " + text("desktop.exchange.backupAttachmentsSkipped", "count" to data.skippedAttachments)
+                        } else {
+                            restored
+                        }
                         onChanged()
                     } catch (_: WrongBackupPasswordException) {
                         backupMessage = text("desktop.exchange.backupWrongPassword")
