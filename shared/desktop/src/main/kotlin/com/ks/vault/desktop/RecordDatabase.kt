@@ -54,6 +54,34 @@ class RecordDatabase(file: Path, private val cipher: RecordCipher) : AutoCloseab
     fun delete(syncId: String, opId: String, at: Long = System.currentTimeMillis()): Boolean =
         apply(syncId, opId, "delete", at) { update("DELETE FROM records WHERE sync_id = ?", syncId) }
 
+    /**
+     * Replaces every record in one atomic SQLite transaction. If sealing or any write fails midway,
+     * the transaction rolls back so existing records are preserved intact.
+     */
+    @Synchronized
+    fun replaceAll(entries: List<Triple<String, String, ByteArray>>, at: Long = System.currentTimeMillis()) {
+        connection.autoCommit = false
+        try {
+            update("DELETE FROM records")
+            for ((syncId, opId, plain) in entries) {
+                update(
+                    "INSERT OR IGNORE INTO sync_ops (op_id, sync_id, type, at) VALUES (?, ?, ?, ?)",
+                    opId, syncId, "put", at,
+                )
+                update(
+                    "INSERT OR REPLACE INTO records (sync_id, sealed) VALUES (?, ?)",
+                    syncId, cipher.seal(syncId, plain),
+                )
+            }
+            connection.commit()
+        } catch (e: Throwable) {
+            connection.rollback()
+            throw e
+        } finally {
+            connection.autoCommit = true
+        }
+    }
+
     /** Every record by its sync id. */
     @Synchronized
     fun all(): Map<String, ByteArray> = connection.createStatement().use { s ->

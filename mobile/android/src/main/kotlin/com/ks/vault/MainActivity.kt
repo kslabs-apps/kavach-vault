@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
         SecureWindow.protect(window)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        receiveShare(intent)
+        if (savedInstanceState == null) receiveShare(intent)
         setContent {
             VaultTheme {
                 NoLearningKeyboard {

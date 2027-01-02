@@ -85,6 +85,7 @@
   "desktop.exchange.backupRestore": "Restore backup",
   "desktop.exchange.backupSaved": "Encrypted backup saved.",
   "desktop.exchange.backupRestored": "Restored {new} new, {dups} duplicates skipped.",
+  "desktop.exchange.backupAttachmentsSkipped": "Warning: {count} attachment(s) skipped because desktop does not restore attachments yet.",
   "desktop.exchange.backupWrongPassword": "Wrong backup password.",
   "desktop.exchange.backupFailed": "Backup failed. Nothing was changed."
 }

@@ -1,15 +1,23 @@
 package com.ks.vault.desktop
 
+import com.ks.utility.applock.Kdf
 import com.ks.vault.core.Exchange
 import com.ks.vault.core.ImportCounts
 import com.ks.vault.core.VaultRecord
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,6 +128,138 @@ class VaultStoreTest {
         val login = restored.records.first { it.kind == VaultRecord.LOGIN }
         assertEquals("pw2", login.password)
         assertEquals(listOf("pw1"), restored.historyBySyncId[login.syncId]?.map { it.password })
+        assertEquals(0, restored.skippedAttachments)
+    }
+
+    // issue: VT-003
+    @Test
+    fun replaceAllBackupRollsBackOnMidwayFailure() {
+        var failOnSeal = Int.MAX_VALUE
+        var sealCalls = 0
+        val delegate = AesGcmRecordCipher(key)
+        val flakyCipher = object : RecordCipher {
+            override fun seal(id: String, plain: ByteArray): ByteArray {
+                sealCalls++
+                if (sealCalls >= failOnSeal) throw IllegalStateException("simulated midway failure")
+                return delegate.seal(id, plain)
+            }
+
+            override fun open(id: String, sealed: ByteArray): ByteArray = delegate.open(id, sealed)
+        }
+        VaultStore(RecordDatabase(file, flakyCipher)) { clock++ }.use { store ->
+            val original = store.save(
+                VaultRecord(kind = VaultRecord.LOGIN, title = "Keep Me", site = "keep.example", username = "u", password = "p1"),
+            )
+            store.save(original.copy(password = "p2"))
+            val originalNote = store.save(VaultRecord(kind = "NOTE", title = "Original Note", notes = "untouched"))
+            assertEquals(2, store.list().size)
+
+            val incoming = VaultBackupData(
+                records = listOf(
+                    VaultRecord(kind = "NOTE", title = "Incoming 1", notes = "one", syncId = "inc-1"),
+                    VaultRecord(kind = "NOTE", title = "Incoming 2", notes = "two", syncId = "inc-2"),
+                ),
+            )
+            // Allow the first incoming entry to seal, then fail on the second incoming entry.
+            failOnSeal = sealCalls + 2
+            assertThrows(IllegalStateException::class.java) {
+                store.restoreBackup(incoming, replace = true)
+            }
+
+            // Entire replace must have rolled back: both originals and password history remain intact.
+            val remaining = store.list()
+            assertEquals(2, remaining.size)
+            assertEquals(setOf(original.syncId, originalNote.syncId), remaining.map { it.syncId }.toSet())
+            assertEquals("p2", store.get(original.syncId)?.password)
+            assertEquals(listOf("p1"), store.historyOf(original.syncId).map { it.password })
+        }
+    }
+
+    // issue: VT-003
+    @Test
+    fun replaceAllBackupReplacesEntriesAndHistoriesAtomically() {
+        open().use { store ->
+            store.save(VaultRecord(kind = "NOTE", title = "Old Note", notes = "gone"))
+            val incoming = VaultBackupData(
+                records = listOf(
+                    VaultRecord(kind = VaultRecord.LOGIN, title = "New Login", site = "new.example", username = "a", password = "new-pw", syncId = "new-login"),
+                    VaultRecord(kind = "NOTE", title = "New Note", notes = "fresh", syncId = "new-note"),
+                ),
+                historyBySyncId = mapOf("new-login" to listOf(EarlierPassword("h1", "old-pw", 500L))),
+            )
+            val counts = store.restoreBackup(incoming, replace = true)
+            assertEquals(ImportCounts(new = 2, duplicates = 0, conflicts = 0), counts)
+            assertEquals(setOf("new-login", "new-note"), store.list().map { it.syncId }.toSet())
+            assertEquals(listOf("old-pw"), store.historyOf("new-login").map { it.password })
+        }
+    }
+
+    // issue: VT-003
+    @Test
+    fun backupReadCountsSkippedAttachments() = runBlocking {
+        val password = "strong-pass".toCharArray()
+        val salt = ByteArray(16) { it.toByte() }
+        val iterations = 210_000
+        val header = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use { d ->
+                d.write("KSVB".toByteArray(Charsets.US_ASCII))
+                d.writeByte(1)
+                d.writeInt(iterations)
+                d.write(salt)
+            }
+        }.toByteArray()
+        val keyBytes = Kdf.derive(password, salt, iterations)
+        val plain = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use { d ->
+                // 1 item
+                d.writeByte(1)
+                d.writeLong(1L)
+                writeStr(d, "NOTE")
+                writeStr(d, "With Files")
+                writeStr(d, "Has two attachments")
+                d.writeBoolean(false)
+                d.writeLong(100L)
+                d.writeLong(200L)
+                repeat(12) { d.writeBoolean(false) } // optional fields
+                // 2 non-extras attachments that desktop skips
+                for (attId in 1L..2L) {
+                    d.writeByte(2)
+                    d.writeLong(attId)
+                    d.writeLong(1L) // itemId == 1 (real attachment, not extras)
+                    d.writeBoolean(false) // parentId
+                    d.writeInt(0) // page
+                    writeStr(d, "doc-$attId.pdf")
+                    writeStr(d, "application/pdf")
+                    d.writeLong(300L)
+                    val bytes = byteArrayOf(1, 2, 3, 4)
+                    d.writeInt(bytes.size)
+                    d.write(bytes)
+                }
+                d.writeByte(0) // END
+            }
+        }.toByteArray()
+        val backupBytes = ByteArrayOutputStream().also { out ->
+            out.write(header)
+            val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, nonce))
+                updateAAD(ByteBuffer.allocate(header.size + 9).put(header).putLong(0L).put(1).array())
+            }
+            val sealed = nonce + cipher.doFinal(plain)
+            val d = DataOutputStream(out)
+            d.writeByte(1) // last chunk
+            d.writeInt(sealed.size)
+            d.write(sealed)
+        }.toByteArray()
+        val restored = VaultBackup.read(ByteArrayInputStream(backupBytes), password)
+        assertEquals(1, restored.records.size)
+        assertEquals(2, restored.skippedAttachments)
+    }
+
+    private fun writeStr(d: DataOutputStream, s: String) {
+        val b = s.toByteArray(Charsets.UTF_8)
+        d.writeInt(b.size)
+        d.write(b)
     }
 
     private fun ByteArray.containsBytes(needle: ByteArray): Boolean {

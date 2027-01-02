@@ -85,6 +85,7 @@
   "desktop.exchange.backupRestore": "बैकअप रिस्टोर करें",
   "desktop.exchange.backupSaved": "एन्क्रिप्टेड बैकअप सेव हो गया।",
   "desktop.exchange.backupRestored": "{new} नई रिस्टोर हुईं, {dups} डुप्लिकेट छोड़ी गईं।",
+  "desktop.exchange.backupAttachmentsSkipped": "चेतावनी: {count} अटैचमेंट छोड़े गए क्योंकि डेस्कटॉप अभी अटैचमेंट रिस्टोर नहीं करता।",
   "desktop.exchange.backupWrongPassword": "गलत बैकअप पासवर्ड।",
   "desktop.exchange.backupFailed": "बैकअप नहीं हो पाया। कुछ भी नहीं बदला गया।"
 }
